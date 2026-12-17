@@ -8,10 +8,8 @@ luci-app-advanced-reboot luci-i18n-advanced-reboot-zh-cn
 luci-app-statistics luci-i18n-statistics-zh-cn collectd-mod-cpu collectd-mod-interface collectd-mod-load collectd-mod-memory
 luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn
 luci-app-watchcat luci-i18n-watchcat-zh-cn
-luci-app-banip luci-i18n-banip-zh-cn
 luci-app-sqm luci-i18n-sqm-zh-cn
 luci-app-mwan3 luci-i18n-mwan3-zh-cn
-luci-app-irqbalance luci-i18n-irqbalance-zh-cn
 luci-app-smartdns luci-i18n-smartdns-zh-cn
 # MR7350 只有 512MB 内存，25.12 上 ath11k/hostapd 内存偏高，加 zram 兜底
 zram-swap

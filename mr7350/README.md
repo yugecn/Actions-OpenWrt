@@ -10,7 +10,7 @@
 
 ## 包清单
 
-见 `packages.txt`。全部插件都带官方 zh_Hans 中文包，没有需要删掉的。
+见 `packages.txt`。全部插件都带官方 zh_Hans 中文包。banIP、irqbalance 按 Kendy 要求删除（2026-12-18）。
 
 | 插件 | 中文 | 结论 |
 |---|---|---|
@@ -19,10 +19,8 @@
 | luci-app-statistics | 有 | 保留；官方 25.12.6 aarch64 源没有 collectd 包，固件内自编，以后在线装 collectd 插件装不上 |
 | luci-app-nlbwmon | 有 | 保留，开流量卸载后统计会不全 |
 | luci-app-watchcat | 有 | 保留 |
-| luci-app-banip | 有 | 保留，默认关闭；大黑名单很吃内存，512MB 机器只开少量列表 |
 | luci-app-sqm | 有 | 保留，开 SQM 时关掉流量卸载 |
 | luci-app-mwan3 | 有 | 保留，默认关闭；与 PassWall 透明代理同时用可能冲突（防火墙标记），单 WAN 不要开 |
-| luci-app-irqbalance | 有 | 保留，默认关闭；与“数据包引导”二选一 |
 | luci-app-smartdns | 有 | 保留，默认关闭；和 PassWall 的 chinadns-ng 抢 53 端口，二者只开一个 DNS 分流 |
 
 ## 针对 MR7350 / IPQ60xx 硬伤的优化
@@ -44,6 +42,8 @@
 - 第三方 NSS 版在 IPQ60xx 上不稳定，本固件不用。
 
 ## 更新记录
+
+- 2026-12-18：删除 luci-app-banip、luci-app-irqbalance。
 
 - 2026-12-18：按 MR7350/IPQ60xx 已知硬伤优化：设备树保留内存 85MB→55MB（PR #25952）、memguard 内存守护、关闭数据包引导、zram 192MB、swappiness 90、conntrack 超时下调。
 

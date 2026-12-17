@@ -14,5 +14,5 @@ uci -q commit network
 grep -q memguard /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/memguard' >> /etc/crontabs/root
 /etc/init.d/cron enable
 # 默认关闭可能互相冲突的服务，按需在界面里开
-for s in banip smartdns mwan3; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
+for s in smartdns mwan3; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
 exit 0
