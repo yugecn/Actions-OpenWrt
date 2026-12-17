@@ -1,0 +1,18 @@
+#!/bin/sh
+# ath11k 在 ipq60xx 上的已知 RX 内存增长（openwrt#24154 / #19702，上游未修）：
+# wifi down 释放不了，重新加载 ath11k 驱动可以回收。
+# 可用内存低于阈值时先重载无线驱动，仍不够再重启。由 cron 每 5 分钟运行。
+LOW=${1:-40960}   # KB
+avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+[ "$avail" -ge "$LOW" ] && exit 0
+logger -t memguard "MemAvailable ${avail}KB < ${LOW}KB，重载 ath11k"
+wifi down; sleep 2
+rmmod ath11k_ahb 2>/dev/null; rmmod ath11k 2>/dev/null
+sleep 2; modprobe ath11k_ahb; sleep 8; wifi up
+sleep 60
+avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+if [ "$avail" -lt "$LOW" ]; then
+  logger -t memguard "重载后仍只有 ${avail}KB，重启"
+  sync; reboot
+fi
+logger -t memguard "回收完成，可用 ${avail}KB"

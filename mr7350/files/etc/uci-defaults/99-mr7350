@@ -4,7 +4,15 @@ uci -q commit luci
 uci -q set system.@system[0].hostname='MR7350'
 uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
+# zram 给到约 RAM 的一半（论坛实测 MR7350 建议 >=50%）
+uci -q set system.@system[0].zram_size_mb='192'
 uci -q commit system
+# 关闭软件数据包引导：qca-nss-dp 只是占位驱动，与 packet steering 叠加在 25.12 上有死机/重启报告
+uci -q set network.globals.packet_steering='0'
+uci -q commit network
+# 内存守护：每 5 分钟检查一次
+grep -q memguard /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/memguard' >> /etc/crontabs/root
+/etc/init.d/cron enable
 # 默认关闭可能互相冲突的服务，按需在界面里开
 for s in banip smartdns mwan3; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
 exit 0
