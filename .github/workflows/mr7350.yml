@@ -50,6 +50,8 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -p passwall_packages chinadns-ng tcping sing-box
           ./scripts/feeds install -p passwall_luci luci-app-passwall
+          # 官方 25.12.6 aarch64 源里没有 collectd（buildbot 未出包），luci-app-statistics 需要，自己编
+          ./scripts/feeds install -p packages collectd
           make defconfig
           cat >> .config <<'CFG'
           CONFIG_ALL=n
@@ -64,14 +66,24 @@ jobs:
           CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Hysteria=n
           CONFIG_PACKAGE_luci-app-passwall_INCLUDE_NaiveProxy=n
           CONFIG_PACKAGE_luci-app-passwall_INCLUDE_ShadowsocksR_Libev_Client=n
+          CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=m
+          CONFIG_PACKAGE_collectd=m
+          CONFIG_PACKAGE_collectd-mod-rrdtool=m
+          CONFIG_PACKAGE_collectd-mod-cpu=m
+          CONFIG_PACKAGE_collectd-mod-interface=m
+          CONFIG_PACKAGE_collectd-mod-load=m
+          CONFIG_PACKAGE_collectd-mod-memory=m
+          CONFIG_PACKAGE_collectd-mod-network=m
+          CONFIG_PACKAGE_collectd-mod-iwinfo=m
           CONFIG_PACKAGE_chinadns-ng=m
           CONFIG_PACKAGE_tcping=m
           CONFIG_PACKAGE_sing-box=m
           CFG
           sed -i 's/^ *//' .config
           make defconfig
-          for p in chinadns-ng tcping sing-box luci-app-passwall; do
+          grep -E 'passwall-zh-cn|LUCI_LANG_zh_Hans|PACKAGE_collectd' .config
+          for p in chinadns-ng tcping sing-box luci-app-passwall collectd; do
             make package/$p/compile -j$(nproc) || make package/$p/compile -j1 V=s
           done
           find bin/packages -name '*.apk' | sort
@@ -79,7 +91,7 @@ jobs:
       - name: 打包固件
         run: |
           find sdk/bin/packages -name '*.apk' \( -name 'luci-app-passwall*' -o -name 'luci-i18n-passwall*' \
-            -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' \) -exec cp -v {} ib/packages/ \;
+            -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' -o -name 'collectd*' \) -exec cp -v {} ib/packages/ \;
           mkdir -p ib/keys mr7350/files/etc/apk/keys
           [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem mr7350/files/etc/apk/keys/sdk-key.pem || true
           PKGS=$(grep -v '^#' mr7350/packages.txt | tr '\n' ' ')

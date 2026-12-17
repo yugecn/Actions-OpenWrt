@@ -16,7 +16,7 @@
 |---|---|---|
 | luci-app-passwall (kiddin9) | 有 | 保留。注意：这是个人重构版，更新极频繁，比 xiaorouji 原版风险高 |
 | luci-app-advanced-reboot | 有 | 保留，官方设备列表含 MR7350（双分区切换） |
-| luci-app-statistics | 有 | 保留，collectd 占少量内存 |
+| luci-app-statistics | 有 | 保留；官方 25.12.6 aarch64 源没有 collectd 包，固件内自编，以后在线装 collectd 插件装不上 |
 | luci-app-nlbwmon | 有 | 保留，开流量卸载后统计会不全 |
 | luci-app-watchcat | 有 | 保留 |
 | luci-app-banip | 有 | 保留，默认关闭；大黑名单很吃内存，512MB 机器只开少量列表 |
@@ -33,4 +33,5 @@
 
 ## 更新记录
 
+- 2026-12-18：修复首次构建失败：官方 25.12.6 aarch64 源缺 collectd，改由 SDK 自编（statistics 需要）；补开 zh_Hans 生成 PassWall 中文包。
 - 2026-12-18：首版。OpenWrt 25.12.6 + kiddin9 PassWall + 9 个插件，全中文，zram-swap。
