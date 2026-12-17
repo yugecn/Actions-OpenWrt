@@ -1,0 +1,10 @@
+#!/bin/sh
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+uci -q set system.@system[0].hostname='MR7350'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q set system.@system[0].timezone='CST-8'
+uci -q commit system
+# 默认关闭可能互相冲突的服务，按需在界面里开
+for s in banip smartdns mwan3; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
+exit 0

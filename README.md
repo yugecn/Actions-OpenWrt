@@ -6,6 +6,8 @@
 
 Build OpenWrt using GitHub Actions
 
+> Linksys MR7350 固件见 [mr7350/README.md](mr7350/README.md)（工作流 `mr7350.yml`）。
+
 [Read the details in my blog (in Chinese) | 中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 
 ## Usage
