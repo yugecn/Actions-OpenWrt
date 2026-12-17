@@ -42,7 +42,9 @@ jobs:
           tar --zstd -xf $IB -C ib --strip-components=1
 
       - name: 修正 MR7350 设备树保留内存（PR #25952）
-        run: bash mr7350/patch-dtb.sh ib
+        run: |
+          bash mr7350/patch-dtb.sh ib
+          bash mr7350/patch-fit.sh ib
 
       - name: 编译 PassWall 及依赖
         working-directory: sdk
