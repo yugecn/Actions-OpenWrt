@@ -82,7 +82,12 @@ jobs:
           CFG
           sed -i 's/^ *//' .config
           make defconfig
-          grep -E 'passwall-zh-cn|LUCI_LANG_zh_Hans|PACKAGE_collectd' .config
+          # collectd 默认会带上全部模块（nut/snmp/perl 等，nut 在 25.12 编译失败），只留需要的 7 个
+          KEEP='rrdtool|cpu|interface|load|memory|network|iwinfo'
+          sed -i -E "/^CONFIG_PACKAGE_collectd-mod-($KEEP)=/! s/^CONFIG_PACKAGE_(collectd-mod-[^=]+)=[my]$/# CONFIG_PACKAGE_\1 is not set/" .config
+          grep -E '^CONFIG_ALL' .config || true
+          make defconfig
+          grep -E '^CONFIG_PACKAGE_collectd|passwall-zh-cn|LUCI_LANG_zh_Hans' .config
           for p in chinadns-ng tcping sing-box luci-app-passwall collectd; do
             make package/$p/compile -j$(nproc) || make package/$p/compile -j1 V=s
           done

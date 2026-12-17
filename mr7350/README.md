@@ -33,5 +33,6 @@
 
 ## 更新记录
 
+- 2026-12-18：collectd 只编 7 个所需模块（默认全模块会拖进 nut，25.12 上编译失败）。
 - 2026-12-18：修复首次构建失败：官方 25.12.6 aarch64 源缺 collectd，改由 SDK 自编（statistics 需要）；补开 zh_Hans 生成 PassWall 中文包。
 - 2026-12-18：首版。OpenWrt 25.12.6 + kiddin9 PassWall + 9 个插件，全中文，zram-swap。
