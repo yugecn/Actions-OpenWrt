@@ -40,8 +40,17 @@
 - 快照版有“软件流量卸载下压测崩溃”的报告（openwrt/openwrt#24971），25.12.5 稳定版正常；默认不开卸载。
 - 第三方 NSS 版在 IPQ60xx 上不稳定，本固件不用。
 
+## 刷机与恢复
+
+- 默认管理地址 **192.168.2.1**（不是 192.168.1.1，避免和光猫撞网段），root 无密码，首次登录后设置密码。
+- MR7350 是双分区。启动连续失败或反复断电会自动切到另一个分区，那边是上一次刷的固件；“高级重启”插件里可以手动切换。
+  确认当前分区：`fw_printenv | grep boot_part`。
+- 故障安全模式：断电重启，灯开始闪时连续短按复位键，电脑有线接 LAN 口、手动设 192.168.1.2/24，`ssh root@192.168.1.1`，先 `mount_root` 再改配置。故障安全模式固定用 192.168.1.1，进之前先拔掉光猫的线。
+- 内存记录：`/root/mem.log` 每 10 分钟一行（MemFree/MemAvailable/SwapFree/连接数），保留最近 2000 行。
+
 ## 更新记录
 
+- 2026-12-18：修复第三版上机发现的问题——默认 LAN 改为 192.168.2.1/24（光猫是 192.168.1.1 时同网段导致客户端无网、dnsmasq 回 REFUSED、NTP 不同步；只在仍是出厂默认地址时改）；内置 memlog 每 10 分钟记录内存到 /root/mem.log（保留 2000 行）；crond 日志级别调到 9，不再把每次任务启动记成 cron.err；补充双分区与故障安全模式说明。
 - 2026-12-18：删除 luci-app-nlbwmon、luci-app-mwan3；新增 luci-app-adblock-fast（默认关闭，force_dns=0）；默认 NTP 改为 ntp.aliyun.com、ntp.tencent.com、cn.pool.ntp.org、time.cloudflare.com、time.google.com、time.apple.com、pool.ntp.org。
 - 2026-12-18：网络安全加固——SSH 只在 LAN 监听；LuCI 开 rfc1918 过滤；防火墙丢弃无效包、SYN 洪水保护、WAN 入站/转发 DROP、关闭 WAN 回 ping；dnsmasq 重绑定保护；内核拒收 ICMP 重定向和源路由、SYN cookies、宽松 rp_filter（严格模式会误伤 PassWall）。
 

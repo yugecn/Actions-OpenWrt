@@ -6,15 +6,29 @@ uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 # zram 给到约 RAM 的一半（论坛实测 MR7350 建议 >=50%）
 uci -q set system.@system[0].zram_size_mb='192'
+# busybox crond 默认把每次任务启动记成 cron.err，日志里全是噪音；调到 9 只记真正的错误
+uci -q set system.@system[0].cronloglevel='9'
 # 国内 NTP 优先（MR7350 没有硬件时钟，NTP 不通时重启会回到构建时间）
 uci -q delete system.ntp.server
 for n in ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org time.cloudflare.com time.google.com time.apple.com pool.ntp.org; do uci -q add_list system.ntp.server=$n; done
 uci -q commit system
 # 关闭软件数据包引导：qca-nss-dp 只是占位驱动，与 packet steering 叠加在 25.12 上有死机/重启报告
 uci -q set network.globals.packet_steering='0'
+# LAN 默认改 192.168.2.1/24：光猫多数是 192.168.1.1，同网段时路由器把网关和上游 DNS 当成自己，
+# 表现为客户端没网、dnsmasq 回 REFUSED、NTP 同步不了。只在仍是出厂默认时改，保留配置升级不动用户设置。
+# 25.12 的 ipaddr 是 CIDR 列表（192.168.1.1/24），必须整体替换并带掩码，不能 uci set 成裸地址
+case "$(uci -q get network.lan.ipaddr)" in
+  192.168.1.1/24|192.168.1.1)
+    uci -q delete network.lan.ipaddr
+    uci -q delete network.lan.netmask
+    uci -q add_list network.lan.ipaddr='192.168.2.1/24'
+    ;;
+esac
 uci -q commit network
 # 内存守护：每 5 分钟检查一次
 grep -q memguard /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/memguard' >> /etc/crontabs/root
+# 内存记录：每 10 分钟一行写 /root/mem.log，方便长时间挂机看走势
+grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
 /etc/init.d/cron enable
 # 默认关闭可能互相冲突的服务，按需在界面里开
 for s in smartdns; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
