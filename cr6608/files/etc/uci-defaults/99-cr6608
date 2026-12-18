@@ -1,0 +1,59 @@
+#!/bin/sh
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+uci -q set system.@system[0].hostname='CR6608'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q set system.@system[0].timezone='CST-8'
+# busybox crond 默认把每次任务启动记成 cron.err，调到 9 只记真正的错误
+uci -q set system.@system[0].cronloglevel='9'
+# 国内 NTP 优先（没有硬件时钟，NTP 不通时重启会回到构建时间）
+uci -q delete system.ntp.server
+for n in ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org time.cloudflare.com time.google.com time.apple.com pool.ntp.org; do uci -q add_list system.ntp.server=$n; done
+uci -q commit system
+# LAN 默认改 192.168.2.1/24：光猫多数是 192.168.1.1，同网段时客户端没网、dnsmasq 回 REFUSED、NTP 同步不了。
+# 只在仍是出厂默认时改，保留配置升级不动用户设置。25.12 的 ipaddr 是 CIDR 列表，整体替换并带掩码
+case "$(uci -q get network.lan.ipaddr)" in
+  192.168.1.1/24|192.168.1.1)
+    uci -q delete network.lan.ipaddr
+    uci -q delete network.lan.netmask
+    uci -q add_list network.lan.ipaddr='192.168.2.1/24'
+    uci -q commit network
+    ;;
+esac
+# 内存记录：每 10 分钟一行写 /root/mem.log，方便长时间挂机看走势
+grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
+/etc/init.d/cron enable
+# 默认关闭可能互相冲突的服务，按需在界面里开
+for s in smartdns; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
+# adblock-fast：默认关闭；关掉强制 DNS 劫持，避免和 PassWall 的 DNS 规则冲突
+if [ -f /etc/config/adblock-fast ]; then
+  uci -q set adblock-fast.config.enabled='0'
+  uci -q set adblock-fast.config.force_dns='0'
+  uci -q commit adblock-fast
+  /etc/init.d/adblock-fast disable 2>/dev/null
+fi
+# ---- 网络安全加固 ----
+# SSH 只在 LAN 监听，保留密码登录（没有密钥前不关，免得锁死）
+uci -q set dropbear.@dropbear[0].Interface='lan'
+uci -q set dropbear.@dropbear[0].GatewayPorts='off'
+uci -q commit dropbear
+# LuCI：只认私网来源（防 DNS 重绑定）
+uci -q set uhttpd.main.rfc1918_filter='1'
+uci -q commit uhttpd
+# 防火墙：丢弃无效包、开 SYN 洪水保护；WAN 入站静默丢弃；关闭 WAN 回 ping
+uci -q set firewall.@defaults[0].drop_invalid='1'
+uci -q set firewall.@defaults[0].synflood_protect='1'
+for z in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)\.name='wan'$/\1/p"); do
+  uci -q set firewall.$z.input='DROP'
+  uci -q set firewall.$z.forward='DROP'
+done
+for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='Allow-Ping'$/\1/p"); do
+  uci -q set firewall.$r.enabled='0'
+done
+uci -q commit firewall
+# dnsmasq：保持 DNS 重绑定保护、不转发私有地址反查
+uci -q set dhcp.@dnsmasq[0].rebind_protection='1'
+uci -q set dhcp.@dnsmasq[0].boguspriv='1'
+uci -q set dhcp.@dnsmasq[0].domainneeded='1'
+uci -q commit dhcp
+exit 0

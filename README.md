@@ -7,6 +7,7 @@
 Build OpenWrt using GitHub Actions
 
 > Linksys MR7350 固件见 [mr7350/README.md](mr7350/README.md)（工作流 `mr7350.yml`）。
+> 小米 CR6608 固件见 [cr6608/README.md](cr6608/README.md)（工作流 `cr6608.yml`）。
 
 [Read the details in my blog (in Chinese) | 中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 
