@@ -10,17 +10,16 @@
 
 ## 包清单
 
-见 `packages.txt`。全部插件都带官方 zh_Hans 中文包。banIP、irqbalance 按要求删除（2026-12-18）。
+见 `packages.txt`。全部插件都带官方 zh_Hans 中文包。banIP、irqbalance、nlbwmon、mwan3 按要求删除（2026-12-18）。
 
 | 插件 | 中文 | 结论 |
 |---|---|---|
 | luci-app-passwall (kiddin9) | 有 | 保留。注意：这是个人重构版，更新极频繁，比 xiaorouji 原版风险高 |
 | luci-app-advanced-reboot | 有 | 保留，官方设备列表含 MR7350（双分区切换） |
 | luci-app-statistics | 有 | 保留；官方 25.12.6 aarch64 源没有 collectd 包，固件内自编，以后在线装 collectd 插件装不上 |
-| luci-app-nlbwmon | 有 | 保留，开流量卸载后统计会不全 |
 | luci-app-watchcat | 有 | 保留 |
 | luci-app-sqm | 有 | 保留，开 SQM 时关掉流量卸载 |
-| luci-app-mwan3 | 有 | 保留，默认关闭；与 PassWall 透明代理同时用可能冲突（防火墙标记），单 WAN 不要开 |
+| luci-app-adblock-fast | 有 | 去广告，无常驻进程，规则交给 dnsmasq；默认关闭，已关掉强制 DNS 劫持以免和 PassWall 冲突 |
 | luci-app-smartdns | 有 | 保留，默认关闭；和 PassWall 的 chinadns-ng 抢 53 端口，二者只开一个 DNS 分流 |
 
 ## 针对 MR7350 / IPQ60xx 硬伤的优化
@@ -42,6 +41,8 @@
 - 第三方 NSS 版在 IPQ60xx 上不稳定，本固件不用。
 
 ## 更新记录
+
+- 2026-12-18：删除 luci-app-nlbwmon、luci-app-mwan3；新增 luci-app-adblock-fast（默认关闭，force_dns=0）；默认 NTP 改为 ntp.aliyun.com、ntp.tencent.com、cn.pool.ntp.org、time.cloudflare.com。
 
 - 2026-12-18：删除 luci-app-banip、luci-app-irqbalance。
 

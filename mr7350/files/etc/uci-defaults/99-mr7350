@@ -6,6 +6,9 @@ uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 # zram 给到约 RAM 的一半（论坛实测 MR7350 建议 >=50%）
 uci -q set system.@system[0].zram_size_mb='192'
+# 国内 NTP 优先（MR7350 没有硬件时钟，NTP 不通时重启会回到构建时间）
+uci -q delete system.ntp.server
+for n in ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org time.cloudflare.com; do uci -q add_list system.ntp.server=$n; done
 uci -q commit system
 # 关闭软件数据包引导：qca-nss-dp 只是占位驱动，与 packet steering 叠加在 25.12 上有死机/重启报告
 uci -q set network.globals.packet_steering='0'
@@ -14,5 +17,12 @@ uci -q commit network
 grep -q memguard /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/memguard' >> /etc/crontabs/root
 /etc/init.d/cron enable
 # 默认关闭可能互相冲突的服务，按需在界面里开
-for s in smartdns mwan3; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
+for s in smartdns; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
+# adblock-fast：默认关闭；关掉强制 DNS 劫持，避免和 PassWall 的 DNS 规则冲突
+if [ -f /etc/config/adblock-fast ]; then
+  uci -q set adblock-fast.config.enabled='0'
+  uci -q set adblock-fast.config.force_dns='0'
+  uci -q commit adblock-fast
+  /etc/init.d/adblock-fast disable 2>/dev/null
+fi
 exit 0
