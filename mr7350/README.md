@@ -42,7 +42,8 @@
 
 ## 更新记录
 
-- 2026-12-18：删除 luci-app-nlbwmon、luci-app-mwan3；新增 luci-app-adblock-fast（默认关闭，force_dns=0）；默认 NTP 改为 ntp.aliyun.com、ntp.tencent.com、cn.pool.ntp.org、time.cloudflare.com。
+- 2026-12-18：删除 luci-app-nlbwmon、luci-app-mwan3；新增 luci-app-adblock-fast（默认关闭，force_dns=0）；默认 NTP 改为 ntp.aliyun.com、ntp.tencent.com、cn.pool.ntp.org、time.cloudflare.com、time.google.com、time.apple.com、pool.ntp.org。
+- 2026-12-18：网络安全加固——SSH 只在 LAN 监听；LuCI 开 rfc1918 过滤；防火墙丢弃无效包、SYN 洪水保护、WAN 入站/转发 DROP、关闭 WAN 回 ping；dnsmasq 重绑定保护；内核拒收 ICMP 重定向和源路由、SYN cookies、宽松 rp_filter（严格模式会误伤 PassWall）。
 
 - 2026-12-18：删除 luci-app-banip、luci-app-irqbalance。
 
