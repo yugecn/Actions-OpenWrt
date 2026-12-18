@@ -1,7 +1,11 @@
 #!/bin/sh
 uci -q set luci.main.lang='zh_cn'
 uci -q commit luci
-uci -q set system.@system[0].hostname='CR6608'
+# 主机名按型号：CR6606 / CR6608 / CR6609
+case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+  *cr6606) h=CR6606 ;; *cr6609) h=CR6609 ;; *cr6608) h=CR6608 ;; *) h=CR660x ;;
+esac
+uci -q set system.@system[0].hostname="$h"
 uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 # busybox crond 默认把每次任务启动记成 cron.err，调到 9 只记真正的错误
@@ -36,6 +40,9 @@ fi
 # SSH 只在 LAN 监听，保留密码登录（没有密钥前不关，免得锁死）
 uci -q set dropbear.@dropbear[0].Interface='lan'
 uci -q set dropbear.@dropbear[0].GatewayPorts='off'
+# SSH 空闲 10 分钟断开；每次连接最多试 3 次密码
+uci -q set dropbear.@dropbear[0].IdleTimeout='600'
+uci -q set dropbear.@dropbear[0].MaxAuthTries='3'
 uci -q commit dropbear
 # LuCI：只认私网来源（防 DNS 重绑定）
 uci -q set uhttpd.main.rfc1918_filter='1'

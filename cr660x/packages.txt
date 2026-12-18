@@ -4,11 +4,9 @@ luci luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-package-manager-zh-
 -dnsmasq dnsmasq-full
 luci-app-passwall luci-i18n-passwall-zh-cn sing-box chinadns-ng tcping
 # 插件 + 中文包
-luci-app-advanced-reboot luci-i18n-advanced-reboot-zh-cn
 luci-app-statistics luci-i18n-statistics-zh-cn collectd-mod-cpu collectd-mod-interface collectd-mod-load collectd-mod-memory
 luci-app-watchcat luci-i18n-watchcat-zh-cn
-luci-app-sqm luci-i18n-sqm-zh-cn
 luci-app-smartdns luci-i18n-smartdns-zh-cn
 luci-app-adblock-fast luci-i18n-adblock-fast-zh-cn
-# CR6608 只有 256MB 内存，PassWall + sing-box + 规则列表占用不小，加 zram 兜底
+# CR660x 只有 256MB 内存，PassWall + sing-box + 规则列表占用不小，加 zram 兜底
 zram-swap

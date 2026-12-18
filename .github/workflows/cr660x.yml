@@ -1,12 +1,12 @@
-name: CR6608 OpenWrt
+name: CR660x OpenWrt
 
 on:
   workflow_dispatch:
   push:
     branches: [master]
     paths:
-      - 'cr6608/**'
-      - '.github/workflows/cr6608.yml'
+      - 'cr660x/**'
+      - '.github/workflows/cr660x.yml'
 
 permissions:
   contents: write
@@ -14,7 +14,8 @@ permissions:
 env:
   VER: 25.12.6
   TGT: ramips/mt7621
-  PROFILE: xiaomi_mi-router-cr6608
+  # CR6606 联通版 / CR6608 移动版 / CR6609 电信版，同一硬件，官方各有 profile
+  PROFILES: xiaomi_mi-router-cr6606 xiaomi_mi-router-cr6608 xiaomi_mi-router-cr6609
 
 jobs:
   build:
@@ -97,32 +98,34 @@ jobs:
         run: |
           find sdk/bin/packages -name '*.apk' \( -name 'luci-app-passwall*' -o -name 'luci-i18n-passwall*' \
             -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' -o -name 'collectd*' \) -exec cp -v {} ib/packages/ \;
-          mkdir -p ib/keys cr6608/files/etc/apk/keys
-          [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem cr6608/files/etc/apk/keys/sdk-key.pem || true
-          PKGS=$(grep -v '^#' cr6608/packages.txt | tr '\n' ' ')
+          mkdir -p ib/keys cr660x/files/etc/apk/keys
+          [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem cr660x/files/etc/apk/keys/sdk-key.pem || true
+          PKGS=$(grep -v '^#' cr660x/packages.txt | tr '\n' ' ')
           cd ib
-          make image PROFILE=$PROFILE PACKAGES="$PKGS" FILES=$GITHUB_WORKSPACE/cr6608/files ADD_LOCAL_KEY=1
+          for P in $PROFILES; do
+            make image PROFILE=$P PACKAGES="$PKGS" FILES=$GITHUB_WORKSPACE/cr660x/files ADD_LOCAL_KEY=1
+          done
           cd bin/targets/$TGT
           ls -la
-          bash $GITHUB_WORKSPACE/cr6608/verify-image.sh .
-          sha256sum *cr6608* > sha256sums-cr6608.txt
+          for m in cr6606 cr6608 cr6609; do bash $GITHUB_WORKSPACE/cr660x/verify-image.sh . $m; done
+          sha256sum *cr660* > sha256sums-cr660x.txt
           echo "OUT=$PWD" >> $GITHUB_ENV
-          echo "TAG=cr6608-$VER-$(date +%Y%m%d%H%M)" >> $GITHUB_ENV
+          echo "TAG=cr660x-$VER-$(date +%Y%m%d%H%M)" >> $GITHUB_ENV
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cr6608-${{ env.VER }}
+          name: cr660x-${{ env.VER }}
           path: |
-            ${{ env.OUT }}/*cr6608*
+            ${{ env.OUT }}/*cr660*
             ${{ env.OUT }}/*.manifest
 
       - name: 发布 Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          name: CR6608 OpenWrt ${{ env.VER }} (${{ env.TAG }})
+          name: CR660x OpenWrt ${{ env.VER }} (${{ env.TAG }})
           prerelease: true
-          body_path: cr6608/RELEASE.md
+          body_path: cr660x/RELEASE.md
           files: |
-            ${{ env.OUT }}/*cr6608*
+            ${{ env.OUT }}/*cr660*
             ${{ env.OUT }}/*.manifest
