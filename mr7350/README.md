@@ -49,6 +49,7 @@
 
 ## 更新记录
 
+- 2026-12-19：第六版，watchcat 改为两层——10 分钟 ping 不通先重启 WAN 接口（restart_iface，每 30 秒探测一次），6 小时仍不通再重启路由器（ping_reboot，每 60 秒探测，强制延迟 60 秒）；探测地址从默认的 8.8.8.8 改为 223.5.5.5、119.29.29.29，只走 IPv4（默认 8.8.8.8 在国内常丢包，日志反复出现 Could not reach 8.8.8.8）。由首启脚本写入，替换原有 watchcat 配置（保留配置升级也会替换）。
 - 2026-12-19：第五版，修复第四版上机发现的问题——补 kmod-nft-tproxy、kmod-nft-socket（LuCI 报“缺少透明代理组件”、UDP 透明代理不可用）；PassWall 默认关闭“DNS 重定向”（开着时它另起 dnsmasq 劫持全部 53 端口，adblock-fast 规则完全不生效）；adblock-fast 开机预建 755 运行目录（原 700 导致 dnsmasq 报 Permission denied）、开压缩缓存（开机先于代理启动时下载失败）、默认带 anti-AD 列表（仍默认关闭）、补推荐包 gawk/grep/sed/coreutils-sort；删除 SmartDNS；sing-box 只编 utls/quic/wireguard（去掉 acme、clash_api、gvisor、tailscale），经包装脚本带 GOMEMLIMIT=48MiB 启动（经 /tmp/etc/passwall/bin 下的软链接执行，保证 PassWall 故障切换能找到并结束旧进程）；SQM 默认配置改绑实际 WAN 设备（仍默认关闭）；同步加固：SSH 空闲 10 分钟断开、最多试 3 次密码，kptr_restrict、dmesg_restrict、tcp_rfc1337，无线国家码默认 CN（只补空值）。
 - 2026-12-18：修复第三版上机发现的问题——默认 LAN 改为 192.168.2.1/24（光猫是 192.168.1.1 时同网段导致客户端无网、dnsmasq 回 REFUSED、NTP 不同步；只在仍是出厂默认地址时改）；内置 memlog 每 10 分钟记录内存到 /root/mem.log（保留 2000 行）；crond 日志级别调到 9，不再把每次任务启动记成 cron.err；补充双分区与故障安全模式说明。
 - 2026-12-18：删除 luci-app-nlbwmon、luci-app-mwan3；新增 luci-app-adblock-fast（默认关闭，force_dns=0）；默认 NTP 改为 ntp.aliyun.com、ntp.tencent.com、cn.pool.ntp.org、time.cloudflare.com、time.google.com、time.apple.com、pool.ntp.org。

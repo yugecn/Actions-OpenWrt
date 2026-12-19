@@ -73,6 +73,7 @@ MR7350 专用的修改（设备树保留区、ath11k memguard、关闭数据包�
 
 ## 更新记录
 
+- 2026-12-19：第四版，watchcat 改为两层——10 分钟 ping 不通先重启 WAN 接口（restart_iface，每 30 秒探测一次），6 小时仍不通再重启路由器（ping_reboot，每 60 秒探测，强制延迟 60 秒）；探测地址从默认的 8.8.8.8 改为 223.5.5.5、119.29.29.29，只走 IPv4（默认 8.8.8.8 在国内常丢包，日志反复出现 Could not reach 8.8.8.8）。由首启脚本写入，替换原有 watchcat 配置（保留配置升级也会替换）。
 - 2026-12-19 第三版：同步 MR7350 第五版实机验证过的修复——补 kmod-nft-tproxy、kmod-nft-socket（否则 LuCI 报“缺少透明代理组件”、UDP 透明代理不可用）；PassWall 默认关闭“DNS 重定向”（开着时另起 dnsmasq 劫持全部 53 端口，adblock-fast 完全不生效）；adblock-fast 开机预建 755 运行目录（原 700 导致 dnsmasq 读不到规则）、开压缩缓存、默认带 anti-AD 列表（仍默认关闭）、补 gawk/grep/sed/coreutils-sort；删除 SmartDNS；sing-box 只编 utls/quic/wireguard（去掉 acme、clash_api、gvisor、tailscale），经包装脚本带 GOMEMLIMIT=48MiB、经 /tmp/etc/passwall/bin 下软链接执行（PassWall 故障切换据此找进程）。
 - 2026-12-18 第二版：目录与工作流改名 cr660x，一次出 CR6606/CR6608/CR6609 三个镜像；删除 SQM、advanced-reboot；主机名按型号设置；SSH 空闲超时与最多 3 次密码尝试；无线国家码默认 CN；sysctl 增加 kptr_restrict、dmesg_restrict、tcp_rfc1337；问题表补充同平台未关闭的问题。
 - 2026-12-18：首版（cr6608-25.12.6-202612181233）。OpenWrt 25.12.6 官方 SDK + ImageBuilder，插件与 MR7350 一致，全中文；默认 LAN 192.168.2.1/24、国内外 NTP、网络加固、memlog、crond 日志降噪、zram-swap、conntrack 超时下调。
