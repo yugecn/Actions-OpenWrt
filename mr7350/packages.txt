@@ -3,12 +3,15 @@ luci luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-package-manager-zh-
 # PassWall（kiddin9 版，sing-box 内核，nftables）
 -dnsmasq dnsmasq-full
 luci-app-passwall luci-i18n-passwall-zh-cn sing-box chinadns-ng tcping
+# PassWall 透明代理（nftables tproxy/socket）：PassWall 的 Kconfig select 不会被 ImageBuilder 带上，显式装
+kmod-nft-tproxy kmod-nft-socket
 # 插件 + 中文包
 luci-app-advanced-reboot luci-i18n-advanced-reboot-zh-cn
 luci-app-statistics luci-i18n-statistics-zh-cn collectd-mod-cpu collectd-mod-interface collectd-mod-load collectd-mod-memory
 luci-app-watchcat luci-i18n-watchcat-zh-cn
 luci-app-sqm luci-i18n-sqm-zh-cn
-luci-app-smartdns luci-i18n-smartdns-zh-cn
 luci-app-adblock-fast luci-i18n-adblock-fast-zh-cn
+# adblock-fast 推荐的完整版工具，处理规则列表更快
+gawk grep sed coreutils-sort
 # MR7350 只有 512MB 内存，25.12 上 ath11k/hostapd 内存偏高，加 zram 兜底
 zram-swap

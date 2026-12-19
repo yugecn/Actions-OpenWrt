@@ -1,0 +1,4 @@
+#!/bin/sh
+# PassWall 用的 sing-box 启动包装：给 Go 运行时 48MiB 软内存上限（超过时更积极回收，不是硬限制）
+export GOMEMLIMIT=48MiB
+exec /usr/bin/sing-box "$@"

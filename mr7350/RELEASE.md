@@ -3,9 +3,10 @@ Linksys MR7350（qualcommax/ipq60xx）测试版固件，基于 OpenWrt 25.12.6 �
 - 内核、驱动（ath11k、nss-dp、交换芯片）与官方 25.12.6 完全一致，未打 NSS 补丁。
 - PassWall：kiddin9/openwrt-passwall（sing-box 内核，nftables 透明代理）。
 - 界面默认中文，时区 Asia/Shanghai，管理地址 192.168.2.1（避开光猫的 192.168.1.1），root 无密码。
-- SmartDNS、adblock-fast 默认关闭，按需开启。
+- adblock-fast 默认关闭，自带 anti-AD 列表，开启即用；PassWall 已关闭“DNS 重定向”，两者可共存。SQM 默认关闭。
+- sing-box 只编 utls/quic/wireguard，GOMEMLIMIT=48MiB；不要在 PassWall 界面在线更新 sing-box（overlay 空间不够）。
 - 默认 NTP：阿里云、腾讯云优先，Cloudflare、Google、Apple、pool.ntp.org 兜底。
-- 安全加固：SSH 仅 LAN、WAN 入站静默丢弃、关闭 WAN ping、拒收 ICMP 重定向与源路由。
+- 安全加固：SSH 仅 LAN（空闲 10 分钟断开、最多试 3 次）、WAN 入站静默丢弃、关闭 WAN ping、拒收 ICMP 重定向与源路由，无线国家码 CN。
 - /root/mem.log 每 10 分钟记录一次内存，方便挂机观察。
 - 已针对 MR7350 优化：设备树保留内存 85MB→55MB（上游 PR #25952）、memguard 内存守护、关闭数据包引导、zram 192MB。
 
