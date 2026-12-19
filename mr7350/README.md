@@ -49,7 +49,7 @@
 
 ## 更新记录
 
-- 2026-12-19：第五版，修复第四版上机发现的问题——补 kmod-nft-tproxy、kmod-nft-socket（LuCI 报“缺少透明代理组件”、UDP 透明代理不可用）；PassWall 默认关闭“DNS 重定向”（开着时它另起 dnsmasq 劫持全部 53 端口，adblock-fast 规则完全不生效）；adblock-fast 开机预建 755 运行目录（原 700 导致 dnsmasq 报 Permission denied）、开压缩缓存（开机先于代理启动时下载失败）、默认带 anti-AD 列表（仍默认关闭）、补推荐包 gawk/grep/sed/coreutils-sort；删除 SmartDNS；sing-box 只编 utls/quic/wireguard（去掉 acme、clash_api、gvisor、tailscale），经包装脚本带 GOMEMLIMIT=48MiB 启动；SQM 默认配置改绑实际 WAN 设备（仍默认关闭）；同步加固：SSH 空闲 10 分钟断开、最多试 3 次密码，kptr_restrict、dmesg_restrict、tcp_rfc1337，无线国家码默认 CN（只补空值）。
+- 2026-12-19：第五版，修复第四版上机发现的问题——补 kmod-nft-tproxy、kmod-nft-socket（LuCI 报“缺少透明代理组件”、UDP 透明代理不可用）；PassWall 默认关闭“DNS 重定向”（开着时它另起 dnsmasq 劫持全部 53 端口，adblock-fast 规则完全不生效）；adblock-fast 开机预建 755 运行目录（原 700 导致 dnsmasq 报 Permission denied）、开压缩缓存（开机先于代理启动时下载失败）、默认带 anti-AD 列表（仍默认关闭）、补推荐包 gawk/grep/sed/coreutils-sort；删除 SmartDNS；sing-box 只编 utls/quic/wireguard（去掉 acme、clash_api、gvisor、tailscale），经包装脚本带 GOMEMLIMIT=48MiB 启动（经 /tmp/etc/passwall/bin 下的软链接执行，保证 PassWall 故障切换能找到并结束旧进程）；SQM 默认配置改绑实际 WAN 设备（仍默认关闭）；同步加固：SSH 空闲 10 分钟断开、最多试 3 次密码，kptr_restrict、dmesg_restrict、tcp_rfc1337，无线国家码默认 CN（只补空值）。
 - 2026-12-18：修复第三版上机发现的问题——默认 LAN 改为 192.168.2.1/24（光猫是 192.168.1.1 时同网段导致客户端无网、dnsmasq 回 REFUSED、NTP 不同步；只在仍是出厂默认地址时改）；内置 memlog 每 10 分钟记录内存到 /root/mem.log（保留 2000 行）；crond 日志级别调到 9，不再把每次任务启动记成 cron.err；补充双分区与故障安全模式说明。
 - 2026-12-18：删除 luci-app-nlbwmon、luci-app-mwan3；新增 luci-app-adblock-fast（默认关闭，force_dns=0）；默认 NTP 改为 ntp.aliyun.com、ntp.tencent.com、cn.pool.ntp.org、time.cloudflare.com、time.google.com、time.apple.com、pool.ntp.org。
 - 2026-12-18：网络安全加固——SSH 只在 LAN 监听；LuCI 开 rfc1918 过滤；防火墙丢弃无效包、SYN 洪水保护、WAN 入站/转发 DROP、关闭 WAN 回 ping；dnsmasq 重绑定保护；内核拒收 ICMP 重定向和源路由、SYN cookies、宽松 rp_filter（严格模式会误伤 PassWall）。

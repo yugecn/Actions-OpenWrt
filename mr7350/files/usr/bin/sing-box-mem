@@ -1,4 +1,10 @@
 #!/bin/sh
-# PassWall 用的 sing-box 启动包装：给 Go 运行时 48MiB 软内存上限（超过时更积极回收，不是硬限制）
+# PassWall 用的 sing-box 启动包装：给 Go 运行时 48MiB 软内存上限（快到时更积极回收，不是硬限制，不会被杀）。
+# PassWall 按命令行里的 /tmp/etc/passwall/bin 找进程（故障切换时据此结束旧进程），
+# 所以经该目录下的软链接启动真正的 sing-box，让进程命令行仍带这个路径。
 export GOMEMLIMIT=48MiB
+d=/tmp/etc/passwall/bin
+if [ -d "$d" ] && ln -sf /usr/bin/sing-box "$d/sing-box-real" 2>/dev/null; then
+	exec "$d/sing-box-real" "$@"
+fi
 exec /usr/bin/sing-box "$@"
