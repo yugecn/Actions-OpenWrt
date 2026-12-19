@@ -16,13 +16,13 @@
 
 ## 包清单
 
-见 `packages.txt`：PassWall（kiddin9）、adblock-fast、SmartDNS、statistics、watchcat，全部带官方中文包，加 zram-swap。和 MR7350 相比去掉了 SQM 与 advanced-reboot（第二版起）。
+见 `packages.txt`：PassWall（kiddin9）、adblock-fast、statistics、watchcat，全部带官方中文包，加 zram-swap；另装 kmod-nft-tproxy、kmod-nft-socket（PassWall 透明代理必需）和 gawk、grep、sed、coreutils-sort（adblock-fast 推荐）。和 MR7350 相比去掉了 SQM 与 advanced-reboot（第二版起）；SmartDNS 第三版起删除。
 
 | 插件 | 结论 |
 |---|---|
 | luci-app-advanced-reboot | 已删除：官方设备列表里没有 CR660x，这台只有一个系统分区 |
-| luci-app-smartdns | 默认关闭，和 PassWall 的 chinadns-ng 只开一个 |
-| luci-app-adblock-fast | 默认关闭，force_dns=0 |
+| luci-app-passwall | 默认关闭“DNS 重定向”，分流规则写进系统 dnsmasq，与 adblock-fast 共存；sing-box 只编 utls/quic/wireguard，经 `/usr/bin/sing-box-mem` 启动（GOMEMLIMIT=48MiB 软上限）；不要在界面在线更新 sing-box |
+| luci-app-adblock-fast | 默认关闭，force_dns=0；自带 anti-AD 列表，开压缩缓存，开机预建 755 运行目录 |
 | luci-app-sqm | 已删除：MT7621 开 SQM 只有约 150Mbps，且与硬件流量卸载不兼容 |
 
 ## 针对 CR660x 历史问题的处理
@@ -73,5 +73,6 @@ MR7350 专用的修改（设备树保留区、ath11k memguard、关闭数据包�
 
 ## 更新记录
 
+- 2026-12-19 第三版：同步 MR7350 第五版实机验证过的修复——补 kmod-nft-tproxy、kmod-nft-socket（否则 LuCI 报“缺少透明代理组件”、UDP 透明代理不可用）；PassWall 默认关闭“DNS 重定向”（开着时另起 dnsmasq 劫持全部 53 端口，adblock-fast 完全不生效）；adblock-fast 开机预建 755 运行目录（原 700 导致 dnsmasq 读不到规则）、开压缩缓存、默认带 anti-AD 列表（仍默认关闭）、补 gawk/grep/sed/coreutils-sort；删除 SmartDNS；sing-box 只编 utls/quic/wireguard（去掉 acme、clash_api、gvisor、tailscale），经包装脚本带 GOMEMLIMIT=48MiB、经 /tmp/etc/passwall/bin 下软链接执行（PassWall 故障切换据此找进程）。
 - 2026-12-18 第二版：目录与工作流改名 cr660x，一次出 CR6606/CR6608/CR6609 三个镜像；删除 SQM、advanced-reboot；主机名按型号设置；SSH 空闲超时与最多 3 次密码尝试；无线国家码默认 CN；sysctl 增加 kptr_restrict、dmesg_restrict、tcp_rfc1337；问题表补充同平台未关闭的问题。
 - 2026-12-18：首版（cr6608-25.12.6-202612181233）。OpenWrt 25.12.6 官方 SDK + ImageBuilder，插件与 MR7350 一致，全中文；默认 LAN 192.168.2.1/24、国内外 NTP、网络加固、memlog、crond 日志降噪、zram-swap、conntrack 超时下调。

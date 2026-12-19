@@ -80,6 +80,13 @@ jobs:
           CONFIG_PACKAGE_chinadns-ng=m
           CONFIG_PACKAGE_tcping=m
           CONFIG_PACKAGE_sing-box=m
+          CONFIG_SING_BOX_BUILD_UTLS=y
+          CONFIG_SING_BOX_BUILD_QUIC=y
+          CONFIG_SING_BOX_BUILD_WIREGUARD=y
+          CONFIG_SING_BOX_BUILD_ACME=n
+          CONFIG_SING_BOX_BUILD_CLASH_API=n
+          CONFIG_SING_BOX_BUILD_GVISOR=n
+          CONFIG_SING_BOX_BUILD_TAILSCALE=n
           CFG
           sed -i 's/^ *//' .config
           make defconfig
@@ -89,6 +96,9 @@ jobs:
           grep -E '^CONFIG_ALL' .config || true
           make defconfig
           grep -E '^CONFIG_PACKAGE_collectd|passwall-zh-cn|LUCI_LANG_zh_Hans' .config
+          # sing-box 只保留 utls/quic/wireguard，确认生效
+          grep -E 'SING_BOX_BUILD' .config
+          grep -qE '^CONFIG_SING_BOX_BUILD_(ACME|CLASH_API|GVISOR|TAILSCALE)=y' .config && { echo 'sing-box 精简选项未生效'; exit 1; } || true
           for p in chinadns-ng tcping sing-box luci-app-passwall collectd; do
             make package/$p/compile -j$(nproc) || make package/$p/compile -j1 V=s
           done

@@ -27,15 +27,37 @@ esac
 # 内存记录：每 10 分钟一行写 /root/mem.log，方便长时间挂机看走势
 grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
 /etc/init.d/cron enable
-# 默认关闭可能互相冲突的服务，按需在界面里开
-for s in smartdns; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
+# PassWall：关闭“DNS 重定向”。开着时 PassWall 另起一个 dnsmasq（11400 端口）并把所有 53 端口查询转过去，
+# 系统 dnsmasq 被绕开，adblock-fast 的规则完全不生效；关掉后 PassWall 把分流规则写进系统 dnsmasq，两者共存。
+# 代价：手动写死 DNS 的设备不再被强制接管。
+# 本脚本（99-）先于 PassWall 自己的 uci-defaults 运行，那时 /etc/config/passwall 还不存在：
+# 先按 PassWall 的做法从默认配置复制一份（PassWall 之后看到已有配置就不再覆盖）
+[ -s /etc/config/passwall ] || { [ -f /usr/share/passwall/0_default_config ] && cp -f /usr/share/passwall/0_default_config /etc/config/passwall; }
+if [ -s /etc/config/passwall ]; then
+  uci -q set passwall.@global[0].dns_redirect='0'
+  # sing-box 经包装脚本启动，带 GOMEMLIMIT 软上限，减少 Go 堆膨胀
+  [ -x /usr/bin/sing-box-mem ] && uci -q set passwall.@global_app[0].sing_box_file='/usr/bin/sing-box-mem'
+  uci -q commit passwall
+fi
 # adblock-fast：默认关闭；关掉强制 DNS 劫持，避免和 PassWall 的 DNS 规则冲突
 if [ -f /etc/config/adblock-fast ]; then
   uci -q set adblock-fast.config.enabled='0'
   uci -q set adblock-fast.config.force_dns='0'
+  # 开机先用上次的压缩缓存（存 /etc），不必等代理就绪再下载 GitHub 上的列表
+  uci -q set adblock-fast.config.compressed_cache='1'
+  # 默认列表：anti-AD（只加一次，其余自带列表保持关闭）
+  if ! uci -q show adblock-fast | grep -q "\.name='anti-AD'"; then
+    a=$(uci -q add adblock-fast file_url)
+    uci -q set adblock-fast.$a.name='anti-AD'
+    uci -q set adblock-fast.$a.url='https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt'
+    uci -q set adblock-fast.$a.action='block'
+    uci -q set adblock-fast.$a.enabled='1'
+  fi
   uci -q commit adblock-fast
   /etc/init.d/adblock-fast disable 2>/dev/null
 fi
+# adblock-fast 运行目录权限：默认建成 700，dnsmasq 降权后读不到规则（Permission denied），开机先建好 755
+/etc/init.d/adblock-fast-dir enable 2>/dev/null
 # ---- 网络安全加固 ----
 # SSH 只在 LAN 监听，保留密码登录（没有密钥前不关，免得锁死）
 uci -q set dropbear.@dropbear[0].Interface='lan'
