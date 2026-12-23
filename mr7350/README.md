@@ -4,7 +4,7 @@
 
 ## 构建方式
 
-- 源码：OpenWrt 官方 25.12.6（`git.openwrt.org/openwrt/openwrt.git`，GitHub 镜像 `openwrt/openwrt`）。MR7350 只在 25.12 起受官方支持，24.10 没有这个机型。
+- 源码：OpenWrt 官方 25.12.7（`git.openwrt.org/openwrt/openwrt.git`，GitHub 镜像 `openwrt/openwrt`）。MR7350 只在 25.12 起受官方支持，24.10 没有这个机型。
 - 官方 SDK 只编 PassWall 相关包；官方 ImageBuilder 组装固件。内核和全部 kmod/无线固件来自官方发布，与官方镜像二进制一致，网络驱动不做任何改动。
 - PassWall 界面：`kiddin9/openwrt-passwall`（优先）。依赖 chinadns-ng、tcping、sing-box 1.14 来自 `Openwrt-Passwall/openwrt-passwall-packages`，其余依赖用官方源。
 
@@ -16,7 +16,7 @@
 |---|---|---|
 | luci-app-passwall (kiddin9) | 有 | 保留。注意：这是个人重构版，更新极频繁，比 xiaorouji 原版风险高。默认关闭“DNS 重定向”，让分流规则写进系统 dnsmasq，与 adblock-fast 共存。sing-box 只编 utls/quic/wireguard，经 `/usr/bin/sing-box-mem` 启动（GOMEMLIMIT=48MiB 软上限）。**不要在 PassWall 界面在线更新 sing-box**：overlay 只有约 34MB，会写满并损坏二进制，还会覆盖包装脚本 |
 | luci-app-advanced-reboot | 有 | 保留，官方设备列表含 MR7350（双分区切换） |
-| luci-app-statistics | 有 | 保留；官方 25.12.6 aarch64 源没有 collectd 包，固件内自编，以后在线装 collectd 插件装不上 |
+| luci-app-statistics | 有 | 保留；collectd 及所需 7 个模块固件内自编（25.12.6 aarch64 源曾缺包），以后在线装其他 collectd 插件可能装不上 |
 | luci-app-watchcat | 有 | 保留 |
 | luci-app-sqm | 有 | 保留，默认关闭；默认配置已改绑实际 WAN 设备（原来是不存在的 eth1）。开 SQM 时关掉流量卸载 |
 | luci-app-adblock-fast | 有 | 去广告，无常驻进程，规则交给 dnsmasq；默认关闭，自带 anti-AD 列表（开启即用），已关掉强制 DNS 劫持；开压缩缓存，开机不等代理就绪；开机预建 755 运行目录，修复 dnsmasq 读不到规则 |
@@ -49,6 +49,7 @@
 
 ## 更新记录
 
+- 2026-12-23：最终版，升级到 OpenWrt 25.12.7。修复 uhttpd（LuCI 网页服务）未登录即可 root 执行命令的严重漏洞（CVSS 9.8）及 LuCI 拒绝服务，dnsmasq、odhcpd、busybox（含 WAN 口 udhcpc 崩溃）、hostapd、procd 等多项安全问题；内核 6.12.122、mac80211 6.18.67。第六版的全部配置与优化原样保留；上游 PR #25952 仍未回合 25.12，设备树保留区继续由构建脚本修正。Release 不再标记为预发布。
 - 2026-12-19：第六版，watchcat 改为两层——10 分钟 ping 不通先重启 WAN 接口（restart_iface，每 30 秒探测一次），6 小时仍不通再重启路由器（ping_reboot，每 60 秒探测，强制延迟 60 秒）；探测地址从默认的 8.8.8.8 改为 223.5.5.5、119.29.29.29，只走 IPv4（默认 8.8.8.8 在国内常丢包，日志反复出现 Could not reach 8.8.8.8）。由首启脚本写入，替换原有 watchcat 配置（保留配置升级也会替换）。
 - 2026-12-19：第五版，修复第四版上机发现的问题——补 kmod-nft-tproxy、kmod-nft-socket（LuCI 报“缺少透明代理组件”、UDP 透明代理不可用）；PassWall 默认关闭“DNS 重定向”（开着时它另起 dnsmasq 劫持全部 53 端口，adblock-fast 规则完全不生效）；adblock-fast 开机预建 755 运行目录（原 700 导致 dnsmasq 报 Permission denied）、开压缩缓存（开机先于代理启动时下载失败）、默认带 anti-AD 列表（仍默认关闭）、补推荐包 gawk/grep/sed/coreutils-sort；删除 SmartDNS；sing-box 只编 utls/quic/wireguard（去掉 acme、clash_api、gvisor、tailscale），经包装脚本带 GOMEMLIMIT=48MiB 启动（经 /tmp/etc/passwall/bin 下的软链接执行，保证 PassWall 故障切换能找到并结束旧进程）；SQM 默认配置改绑实际 WAN 设备（仍默认关闭）；同步加固：SSH 空闲 10 分钟断开、最多试 3 次密码，kptr_restrict、dmesg_restrict、tcp_rfc1337，无线国家码默认 CN（只补空值）。
 - 2026-12-18：修复第三版上机发现的问题——默认 LAN 改为 192.168.2.1/24（光猫是 192.168.1.1 时同网段导致客户端无网、dnsmasq 回 REFUSED、NTP 不同步；只在仍是出厂默认地址时改）；内置 memlog 每 10 分钟记录内存到 /root/mem.log（保留 2000 行）；crond 日志级别调到 9，不再把每次任务启动记成 cron.err；补充双分区与故障安全模式说明。

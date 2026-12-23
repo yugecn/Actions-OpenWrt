@@ -1,6 +1,7 @@
-Linksys MR7350（qualcommax/ipq60xx）测试版固件，基于 OpenWrt 25.12.6 官方 SDK + ImageBuilder。
+Linksys MR7350（qualcommax/ipq60xx）最终版固件，基于 OpenWrt 25.12.7 官方 SDK + ImageBuilder。
 
-- 内核、驱动（ath11k、nss-dp、交换芯片）与官方 25.12.6 完全一致，未打 NSS 补丁。
+- 25.12.7 修复 uhttpd（LuCI）无需登录即可以 root 执行命令的严重漏洞，以及 dnsmasq、odhcpd、busybox、hostapd 等安全问题，建议升级。
+- 内核、驱动（ath11k、nss-dp、交换芯片）与官方 25.12.7 完全一致，未打 NSS 补丁。
 - PassWall：kiddin9/openwrt-passwall（sing-box 内核，nftables 透明代理）。
 - 界面默认中文，时区 Asia/Shanghai，管理地址 192.168.2.1（避开光猫的 192.168.1.1），root 无密码。
 - adblock-fast 默认关闭，自带 anti-AD 列表，开启即用；PassWall 已关闭“DNS 重定向”，两者可共存。SQM 默认关闭。

@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 env:
-  VER: 25.12.6
+  VER: 25.12.7
   TGT: qualcommax/ipq60xx
   PROFILE: linksys_mr7350
 
@@ -55,7 +55,7 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -p passwall_packages chinadns-ng tcping sing-box
           ./scripts/feeds install -p passwall_luci luci-app-passwall
-          # 官方 25.12.6 aarch64 源里没有 collectd（buildbot 未出包），luci-app-statistics 需要，自己编
+          # collectd 由 SDK 自编（25.12.6 aarch64 源曾缺包），luci-app-statistics 需要
           ./scripts/feeds install -p packages collectd
           make defconfig
           cat >> .config <<'CFG'
@@ -137,7 +137,7 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           name: MR7350 OpenWrt ${{ env.VER }} (${{ env.TAG }})
-          prerelease: true
+          prerelease: false
           body_path: mr7350/RELEASE.md
           files: |
             ${{ env.OUT }}/*mr7350*
