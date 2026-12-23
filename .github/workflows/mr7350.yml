@@ -2,11 +2,28 @@ name: MR7350 OpenWrt
 
 on:
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: '将生成的 Release 标记为预发布（测试版）'
+        type: boolean
+        default: false
+      pw_pkg_rev:
+        description: '可选：覆盖 openwrt-passwall-packages 的 commit SHA'
+        type: string
+        default: ''
+      pw_luci_rev:
+        description: '可选：覆盖 kiddin9/openwrt-passwall 的 commit SHA'
+        type: string
+        default: ''
   push:
     branches: [master]
     paths:
       - 'mr7350/**'
       - '.github/workflows/mr7350.yml'
+
+concurrency:
+  group: mr7350-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -15,6 +32,8 @@ env:
   VER: 25.12.7
   TGT: qualcommax/ipq60xx
   PROFILE: linksys_mr7350
+  PW_PKG_REV: 2cf716e4682d31f7ec882c04a3f9bfcdcd6c9d8f
+  PW_LUCI_REV: eeddb2ac2332b8f411c38439785067e556fa2dc2
 
 jobs:
   build:
@@ -27,7 +46,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential clang flex bison g++ gawk \
             gettext git libncurses-dev libssl-dev python3-dev python3-setuptools \
-            rsync swig unzip zlib1g-dev file wget zstd device-tree-compiler u-boot-tools
+            rsync swig unzip zlib1g-dev file wget zstd xxd device-tree-compiler u-boot-tools
 
       - name: 下载官方 SDK 与 ImageBuilder
         run: |
@@ -41,6 +60,16 @@ jobs:
           tar --zstd -xf $SDK -C sdk --strip-components=1
           tar --zstd -xf $IB -C ib --strip-components=1
 
+      - name: 缓存 SDK 下载与 Go 编译缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            sdk/dl
+            ~/.cache/go-build
+          key: mr7350-sdk-${{ env.VER }}-${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}-${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
+          restore-keys: |
+            mr7350-sdk-${{ env.VER }}-
+
       - name: 修正 MR7350 设备树保留内存（PR #25952）
         run: |
           bash mr7350/patch-dtb.sh ib
@@ -48,15 +77,18 @@ jobs:
 
       - name: 编译 PassWall 及依赖
         working-directory: sdk
+        env:
+          PW_PKG: ${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
+          PW_LUCI: ${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
         run: |
-          { echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main"
-            echo "src-git passwall_luci https://github.com/kiddin9/openwrt-passwall.git;main"
+          echo "passwall_packages commit: $PW_PKG"
+          echo "passwall_luci commit: $PW_LUCI"
+          { echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
+            echo "src-git passwall_luci https://github.com/kiddin9/openwrt-passwall.git^$PW_LUCI"
             cat feeds.conf.default; } > feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -p passwall_packages chinadns-ng tcping sing-box
           ./scripts/feeds install -p passwall_luci luci-app-passwall
-          # collectd 由 SDK 自编（25.12.6 aarch64 源曾缺包），luci-app-statistics 需要
-          ./scripts/feeds install -p packages collectd
           make defconfig
           cat >> .config <<'CFG'
           CONFIG_ALL=n
@@ -73,14 +105,6 @@ jobs:
           CONFIG_PACKAGE_luci-app-passwall_INCLUDE_ShadowsocksR_Libev_Client=n
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=m
-          CONFIG_PACKAGE_collectd=m
-          CONFIG_PACKAGE_collectd-mod-rrdtool=m
-          CONFIG_PACKAGE_collectd-mod-cpu=m
-          CONFIG_PACKAGE_collectd-mod-interface=m
-          CONFIG_PACKAGE_collectd-mod-load=m
-          CONFIG_PACKAGE_collectd-mod-memory=m
-          CONFIG_PACKAGE_collectd-mod-network=m
-          CONFIG_PACKAGE_collectd-mod-iwinfo=m
           CONFIG_PACKAGE_chinadns-ng=m
           CONFIG_PACKAGE_tcping=m
           CONFIG_PACKAGE_sing-box=m
@@ -94,36 +118,35 @@ jobs:
           CFG
           sed -i 's/^ *//' .config
           make defconfig
-          # collectd 默认会带上全部模块（nut/snmp/perl 等，nut 在 25.12 编译失败），只留需要的 7 个
-          KEEP='rrdtool|cpu|interface|load|memory|network|iwinfo'
-          sed -i -E "/^CONFIG_PACKAGE_collectd-mod-($KEEP)=/! s/^CONFIG_PACKAGE_(collectd-mod-[^=]+)=[my]$/# CONFIG_PACKAGE_\1 is not set/" .config
-          grep -E '^CONFIG_ALL' .config || true
-          make defconfig
-          grep -E '^CONFIG_PACKAGE_collectd|passwall-zh-cn|LUCI_LANG_zh_Hans' .config
+          grep -E '^CONFIG_ALL|passwall-zh-cn|LUCI_LANG_zh_Hans' .config || true
           # sing-box 只保留 utls/quic/wireguard，确认生效
           grep -E 'SING_BOX_BUILD' .config
           grep -qE '^CONFIG_SING_BOX_BUILD_(ACME|CLASH_API|GVISOR|TAILSCALE)=y' .config && { echo 'sing-box 精简选项未生效'; exit 1; } || true
-          for p in chinadns-ng tcping sing-box luci-app-passwall collectd; do
-            make package/$p/compile -j$(nproc) || make package/$p/compile -j1 V=s
-          done
+          # 合并单次调用编译，避免多次 clean-build 重复编译依赖
+          make package/chinadns-ng/compile package/tcping/compile package/sing-box/compile package/luci-app-passwall/compile -j$(nproc) \
+            || make package/chinadns-ng/compile package/tcping/compile package/sing-box/compile package/luci-app-passwall/compile -j1 V=s
           find bin/packages -name '*.apk' | sort
           ls -la $(find build_dir -path '*sing-box-*' -name sing-box -type f -perm -u+x | head -3) || true
 
       - name: 打包固件
         run: |
           find sdk/bin/packages -name '*.apk' \( -name 'luci-app-passwall*' -o -name 'luci-i18n-passwall*' \
-            -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' -o -name 'collectd*' \) -exec cp -v {} ib/packages/ \;
-          mkdir -p ib/keys mr7350/files/etc/apk/keys
-          [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem mr7350/files/etc/apk/keys/sdk-key.pem || true
+            -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' \) -exec cp -v {} ib/packages/ \;
+          # 使用临时 FILES 目录注入本地 SDK 公钥，避免污染仓库源码树
+          FILES_DIR=$(mktemp -d)
+          trap 'rm -rf "$FILES_DIR"' EXIT
+          cp -a mr7350/files/. "$FILES_DIR/"
+          mkdir -p ib/keys "$FILES_DIR/etc/apk/keys"
+          [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem "$FILES_DIR/etc/apk/keys/sdk-key.pem" || true
           PKGS=$(grep -v '^#' mr7350/packages.txt | tr '\n' ' ')
           cd ib
-          make image PROFILE=$PROFILE PACKAGES="$PKGS" FILES=$GITHUB_WORKSPACE/mr7350/files ADD_LOCAL_KEY=1
-          cd bin/targets/$TGT
+          make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES="$FILES_DIR" ADD_LOCAL_KEY=1
+          cd "bin/targets/$TGT"
           ls -la
-          bash $GITHUB_WORKSPACE/mr7350/verify-image.sh *mr7350*sysupgrade.bin
+          bash "$GITHUB_WORKSPACE/mr7350/verify-image.sh" *mr7350*sysupgrade.bin
           sha256sum *mr7350* > sha256sums-mr7350.txt
-          echo "OUT=$PWD" >> $GITHUB_ENV
-          echo "TAG=mr7350-$VER-$(date +%Y%m%d%H%M)" >> $GITHUB_ENV
+          echo "OUT=$PWD" >> "$GITHUB_ENV"
+          echo "TAG=mr7350-$VER-$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -137,7 +160,7 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           name: MR7350 OpenWrt ${{ env.VER }} (${{ env.TAG }})
-          prerelease: false
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
           body_path: mr7350/RELEASE.md
           files: |
             ${{ env.OUT }}/*mr7350*

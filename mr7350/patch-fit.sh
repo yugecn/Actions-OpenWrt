@@ -16,6 +16,7 @@ for n in $(fdtget -l "$FIT" /images); do
 done
 [ -n "$IMG" ] || { echo "FIT 里没有设备树"; exit 1; }
 T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
 fdtget -t bx "$FIT" /images/$IMG data | tr ' ' '\n' | sed 's/^\(.\)$/0\1/' | tr -d '\n' | xxd -r -p > "$T/fdt.dtb"
 OLDSZ=$(stat -c %s "$T/fdt.dtb"); echo "设备树 $IMG: $OLDSZ 字节"
 NODE=""

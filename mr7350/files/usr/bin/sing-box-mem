@@ -4,7 +4,12 @@
 # 所以经该目录下的软链接启动真正的 sing-box，让进程命令行仍带这个路径。
 export GOMEMLIMIT=48MiB
 d=/tmp/etc/passwall/bin
-if [ -d "$d" ] && ln -sf /usr/bin/sing-box "$d/sing-box-real" 2>/dev/null; then
-	exec "$d/sing-box-real" "$@"
+if [ -d "$d" ]; then
+	if [ "$(readlink "$d/sing-box-real" 2>/dev/null)" != "/usr/bin/sing-box" ]; then
+		ln -sf /usr/bin/sing-box "$d/sing-box-real" 2>/dev/null
+	fi
+	if [ -L "$d/sing-box-real" ]; then
+		exec "$d/sing-box-real" "$@"
+	fi
 fi
 exec /usr/bin/sing-box "$@"

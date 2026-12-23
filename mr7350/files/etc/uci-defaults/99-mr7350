@@ -27,7 +27,7 @@ esac
 uci -q commit network
 # 内存守护：每 5 分钟检查一次
 grep -q memguard /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/memguard' >> /etc/crontabs/root
-# 内存记录：每 10 分钟一行写 /root/mem.log，方便长时间挂机看走势
+# 内存记录：每 10 分钟一行写 /tmp/mem.log（内存盘，避免持续写 NAND 闪存）
 grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
 /etc/init.d/cron enable
 # PassWall：关闭“DNS 重定向”。开着时 PassWall 另起一个 dnsmasq（11400 端口）并把所有 53 端口查询转过去，

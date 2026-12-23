@@ -1,18 +1,86 @@
 #!/bin/sh
 # ath11k 在 ipq60xx 上的已知 RX 内存增长（openwrt#24154 / #19702，上游未修）：
 # wifi down 释放不了，重新加载 ath11k 驱动可以回收。
-# 可用内存低于阈值时先重载无线驱动，仍不够再重启。由 cron 每 5 分钟运行。
-LOW=${1:-40960}   # KB
-avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
-[ "$avail" -ge "$LOW" ] && exit 0
-logger -t memguard "MemAvailable ${avail}KB < ${LOW}KB，重载 ath11k"
-wifi down; sleep 2
-rmmod ath11k_ahb 2>/dev/null; rmmod ath11k 2>/dev/null
-sleep 2; modprobe ath11k_ahb; sleep 8; wifi up
-sleep 60
-avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
-if [ "$avail" -lt "$LOW" ]; then
-  logger -t memguard "重载后仍只有 ${avail}KB，重启"
-  sync; reboot
+# 可用内存连续两次低于阈值时先重载无线驱动，确认仍濒临 OOM 时才重启。由 cron 每 5 分钟运行。
+LOW=${1:-40960}          # 触发重载 ath11k 的 MemAvailable 阈值（KB）
+REBOOT_LOW=${2:-20480}   # 重载后仍低于此阈值才重启（KB）
+SWAP_LOW=${3:-32768}     # zram 剩余低于此值且低于 LOW 时视为换出空间见底（KB）
+LOCK=/tmp/memguard.lock
+
+# 开机 5 分钟内不介入，避免启动阶段瞬时峰值引发重启循环
+up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
+[ "$up" -lt 300 ] && exit 0
+
+# 防重入锁（POSIX 原子 mkdir，兼容 busybox 无 flock 环境）
+if ! mkdir "$LOCK" 2>/dev/null; then
+  oldpid=$(cat "$LOCK/pid" 2>/dev/null || true)
+  if [ -n "$oldpid" ] && kill -0 "$oldpid" 2>/dev/null; then
+    exit 0
+  fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" 2>/dev/null || exit 0
 fi
-logger -t memguard "回收完成，可用 ${avail}KB"
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT INT TERM
+
+get_mem() {
+  awk '/^MemAvailable:/{a=$2} /^SwapFree:/{s=$2} END{print a+0, s+0}' /proc/meminfo
+}
+
+log_top() {
+  top_procs=$(
+    for p in /proc/[0-9]*/status; do
+      awk '/^Name:/{n=$2} /^VmRSS:/{r=$2} END{if(r>0) printf "%d %s\n", r, n}' "$p" 2>/dev/null
+    done | sort -nr | head -n 5 | tr '\n' '; '
+  )
+  logger -t memguard "$1 | topRSS(KB): ${top_procs:-none}"
+}
+
+set -- $(get_mem)
+avail=$1; swap=$2
+[ "$avail" -ge "$LOW" ] && exit 0
+
+# 去抖：30 秒后复查，避免 sing-box GC 或规则重载的瞬时峰值误断 Wi-Fi
+sleep 30
+set -- $(get_mem)
+avail=$1; swap=$2
+[ "$avail" -ge "$LOW" ] && exit 0
+
+log_top "MemAvailable ${avail}KB < ${LOW}KB (SwapFree ${swap}KB)，重载 ath11k"
+wifi down; sleep 2
+rmmod_ok=1
+if lsmod | grep -q '^ath11k_ahb '; then
+  if ! rmmod ath11k_ahb 2>/dev/null; then
+    rmmod_ok=0
+    logger -t memguard "警告：rmmod ath11k_ahb 失败（可能仍被占用），未完成驱动内存回收"
+  fi
+fi
+if lsmod | grep -q '^ath11k '; then
+  if ! rmmod ath11k 2>/dev/null; then
+    rmmod_ok=0
+    logger -t memguard "警告：rmmod ath11k 失败（可能仍被占用）"
+  fi
+fi
+sleep 2
+modprobe ath11k_ahb || logger -t memguard "警告：modprobe ath11k_ahb 失败"
+sleep 8
+wifi up
+sleep 60
+
+set -- $(get_mem)
+avail=$1; swap=$2
+if [ "$avail" -lt "$LOW" ]; then
+  if [ "$rmmod_ok" = 1 ] && { [ "$avail" -lt "$REBOOT_LOW" ] || [ "$swap" -lt "$SWAP_LOW" ]; }; then
+    log_top "重载 ath11k 后仍紧缺 MemAvailable=${avail}KB SwapFree=${swap}KB，重启"
+    sync; reboot
+    exit 0
+  fi
+  if [ "$rmmod_ok" = 0 ] && [ "$avail" -lt "$REBOOT_LOW" ]; then
+    log_top "ath11k 卸载失败且 MemAvailable=${avail}KB < ${REBOOT_LOW}KB，重启"
+    sync; reboot
+    exit 0
+  fi
+  log_top "MemAvailable=${avail}KB < ${LOW}KB，但 SwapFree=${swap}KB 仍有余量（rmmod_ok=${rmmod_ok}），暂不重启"
+  exit 0
+fi
+logger -t memguard "回收完成，MemAvailable=${avail}KB SwapFree=${swap}KB (rmmod_ok=${rmmod_ok})"
