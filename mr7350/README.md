@@ -49,6 +49,7 @@
 
 ## 更新记录
 
+- 2026-12-25：仅将 `openwrt-passwall-packages` 更新到 `2aa6a1db`（`sing-box 1.14.11`）；`kiddin9/openwrt-passwall` 因 `main` 已重构改名为 `KWall`（删除了 `luci-app-passwall`），暂时继续固定在已验证的 `eeddb2ac`。
 - 2026-12-23：优化版（测试）：`memguard` 加防重入锁/开机 5 分钟宽限/30 秒去抖/`rmmod` 检查/Top RSS 日志/zram 余量判断；`memlog` 默认改写 `/tmp/mem.log` 避免持续写 NAND；`sing-box-mem` 避免重复重建软链接；补 `net.ipv6.conf.default.accept_source_route=0`；`patch-fit.sh`/`verify-image.sh` 清理临时目录且动态校验 crc32/sha1/sha256；工作流增加 `concurrency`、`xxd` 依赖、`sdk/dl` 与 Go 缓存、固定 PassWall commit SHA（支持手动覆盖及 `prerelease` 选项）、改回使用 OpenWrt 25.12.7 官方源 `collectd`、合并单次 SDK 编译并改用临时 `FILES` 目录注入公钥。
 - 2026-12-23：最终版，升级到 OpenWrt 25.12.7。修复 uhttpd（LuCI 网页服务）未登录即可 root 执行命令的严重漏洞（CVSS 9.8）及 LuCI 拒绝服务，dnsmasq、odhcpd、busybox（含 WAN 口 udhcpc 崩溃）、hostapd、procd 等多项安全问题；内核 6.12.122、mac80211 6.18.67。第六版的全部配置与优化原样保留；上游 PR #25952 仍未回合 25.12，设备树保留区继续由构建脚本修正。Release 不再标记为预发布。
 - 2026-12-19：第六版，watchcat 改为两层——10 分钟 ping 不通先重启 WAN 接口（restart_iface，每 30 秒探测一次），6 小时仍不通再重启路由器（ping_reboot，每 60 秒探测，强制延迟 60 秒）；探测地址从默认的 8.8.8.8 改为 223.5.5.5、119.29.29.29，只走 IPv4（默认 8.8.8.8 在国内常丢包，日志反复出现 Could not reach 8.8.8.8）。由首启脚本写入，替换原有 watchcat 配置（保留配置升级也会替换）。
