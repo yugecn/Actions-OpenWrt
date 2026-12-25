@@ -151,9 +151,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mr7350-${{ env.VER }}
-          path: |
-            ${{ env.OUT }}/*mr7350*
-            ${{ env.OUT }}/*.manifest
+          path: ${{ env.OUT }}/*mr7350*
 
       - name: 发布 Release
         uses: softprops/action-gh-release@v2
@@ -162,6 +160,4 @@ jobs:
           name: MR7350 OpenWrt ${{ env.VER }} (${{ env.TAG }})
           prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
           body_path: mr7350/RELEASE.md
-          files: |
-            ${{ env.OUT }}/*mr7350*
-            ${{ env.OUT }}/*.manifest
+          files: ${{ env.OUT }}/*mr7350*
