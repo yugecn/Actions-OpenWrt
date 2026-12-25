@@ -6,7 +6,7 @@
 
 - 源码：OpenWrt 官方 25.12.7（`git.openwrt.org/openwrt/openwrt.git`，GitHub 镜像 `openwrt/openwrt`）。MR7350 只在 25.12 起受官方支持，24.10 没有这个机型。
 - 官方 SDK 只编 PassWall 相关包（`chinadns-ng`、`tcping`、`sing-box`、`luci-app-passwall`），合并单次调用编译并缓存 `sdk/dl` 与 Go 编译缓存；官方 ImageBuilder 组装固件。内核和全部 kmod/无线固件来自官方发布，与官方镜像二进制一致，网络驱动不做任何改动。
-- PassWall 界面：`sjnhnp/openwrt-passwall`（基于原 `kiddin9/openwrt-passwall` 的维护分支，含多项 `fw4/nftables` 与安全修复；已在工作流中固定 commit SHA，可手动覆盖）。依赖 chinadns-ng、tcping、sing-box 1.14 来自 `Openwrt-Passwall/openwrt-passwall-packages`（同样固定 commit SHA），其余依赖用官方源。
+- PassWall 界面：`yugecn/openwrt-passwall`（fork 自 `sjnhnp/openwrt-passwall`，含 `fw4/nftables` 修复与 512MB 分级内存限制；已在工作流中固定 commit SHA，可手动覆盖）。依赖 chinadns-ng、tcping、sing-box 1.14 来自 `Openwrt-Passwall/openwrt-passwall-packages`（同样固定 commit SHA），其余依赖用官方源。
 
 ## 包清单
 
@@ -14,7 +14,7 @@
 
 | 插件 | 中文 | 结论 |
 |---|---|---|
-| luci-app-passwall (sjnhnp) | 有 | 保留。基于原 kiddin9 版并保留 `luci-app-passwall` 包名，合入 `fw4_compatible`、`nftables` 顺序/`oifname`、`shellquote` 等修复，构建已固定 commit SHA。默认关闭“DNS 重定向”，让分流规则写进系统 dnsmasq，与 adblock-fast 共存。sing-box 只编 utls/quic/wireguard，经 `/usr/bin/sing-box-mem` 启动（GOMEMLIMIT=48MiB 软上限）。**不要在 PassWall 界面在线更新 sing-box**：overlay 只有约 34MB，会写满并损坏二进制，还会覆盖包装脚本 |
+| luci-app-passwall (yugecn fork) | 有 | 保留。基于 `sjnhnp/openwrt-passwall` 并保留 `luci-app-passwall` 包名，合入 `fw4_compatible`、`nftables` 顺序/`oifname`、`shellquote` 等修复，以及 512MB 分级 GOMEMLIMIT（开启智能优选时主进程 64MiB / 优选进程 48MiB，单进程 80MiB）。默认关闭“DNS 重定向”，让分流规则写进系统 dnsmasq，与 adblock-fast 共存。sing-box 只编 utls/quic/wireguard，经 `/usr/bin/sing-box-mem` 兜底启动。**不要在 PassWall 界面在线更新 sing-box**：overlay 只有约 34MB，会写满并损坏二进制，还会覆盖包装脚本 |
 | luci-app-advanced-reboot | 有 | 保留，官方设备列表含 MR7350（双分区切换） |
 | luci-app-statistics | 有 | 保留；`collectd` 及所需模块改回直接使用 OpenWrt 25.12.7 官方源，方便以后在线安装其他插件 |
 | luci-app-watchcat | 有 | 保留 |
