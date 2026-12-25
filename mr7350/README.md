@@ -6,7 +6,7 @@
 
 - 源码：OpenWrt 官方 25.12.7（`git.openwrt.org/openwrt/openwrt.git`，GitHub 镜像 `openwrt/openwrt`）。MR7350 只在 25.12 起受官方支持，24.10 没有这个机型。
 - 官方 SDK 只编 PassWall 相关包（`chinadns-ng`、`tcping`、`sing-box`、`luci-app-passwall`），合并单次调用编译并缓存 `sdk/dl` 与 Go 编译缓存；官方 ImageBuilder 组装固件。内核和全部 kmod/无线固件来自官方发布，与官方镜像二进制一致，网络驱动不做任何改动。
-- PassWall 界面：`kiddin9/openwrt-passwall`（已在工作流中固定 commit SHA，可手动覆盖）。依赖 chinadns-ng、tcping、sing-box 1.14 来自 `Openwrt-Passwall/openwrt-passwall-packages`（同样固定 commit SHA），其余依赖用官方源。
+- PassWall 界面：`sjnhnp/openwrt-passwall`（基于原 `kiddin9/openwrt-passwall` 的维护分支，含多项 `fw4/nftables` 与安全修复；已在工作流中固定 commit SHA，可手动覆盖）。依赖 chinadns-ng、tcping、sing-box 1.14 来自 `Openwrt-Passwall/openwrt-passwall-packages`（同样固定 commit SHA），其余依赖用官方源。
 
 ## 包清单
 
@@ -14,7 +14,7 @@
 
 | 插件 | 中文 | 结论 |
 |---|---|---|
-| luci-app-passwall (kiddin9) | 有 | 保留。注意：这是个人重构版，更新极频繁，比 xiaorouji 原版风险高，构建已固定 commit SHA。默认关闭“DNS 重定向”，让分流规则写进系统 dnsmasq，与 adblock-fast 共存。sing-box 只编 utls/quic/wireguard，经 `/usr/bin/sing-box-mem` 启动（GOMEMLIMIT=48MiB 软上限）。**不要在 PassWall 界面在线更新 sing-box**：overlay 只有约 34MB，会写满并损坏二进制，还会覆盖包装脚本 |
+| luci-app-passwall (sjnhnp) | 有 | 保留。基于原 kiddin9 版并保留 `luci-app-passwall` 包名，合入 `fw4_compatible`、`nftables` 顺序/`oifname`、`shellquote` 等修复，构建已固定 commit SHA。默认关闭“DNS 重定向”，让分流规则写进系统 dnsmasq，与 adblock-fast 共存。sing-box 只编 utls/quic/wireguard，经 `/usr/bin/sing-box-mem` 启动（GOMEMLIMIT=48MiB 软上限）。**不要在 PassWall 界面在线更新 sing-box**：overlay 只有约 34MB，会写满并损坏二进制，还会覆盖包装脚本 |
 | luci-app-advanced-reboot | 有 | 保留，官方设备列表含 MR7350（双分区切换） |
 | luci-app-statistics | 有 | 保留；`collectd` 及所需模块改回直接使用 OpenWrt 25.12.7 官方源，方便以后在线安装其他插件 |
 | luci-app-watchcat | 有 | 保留 |
@@ -49,7 +49,7 @@
 
 ## 更新记录
 
-- 2026-12-25：仅将 `openwrt-passwall-packages` 更新到 `2aa6a1db`（`sing-box 1.14.11`）；`kiddin9/openwrt-passwall` 因 `main` 已重构改名为 `KWall`（删除了 `luci-app-passwall`），暂时继续固定在已验证的 `eeddb2ac`。
+- 2026-12-25：`openwrt-passwall-packages` 更新到 `2aa6a1db`（`sing-box 1.14.11`）；`passwall_luci` 因 `kiddin9/openwrt-passwall` 重构改名为 `KWall`（删除了 `luci-app-passwall`），改为使用 `sjnhnp/openwrt-passwall`（`4a254070`，`26.12.13-r414` + 18 项 `fw4/nftables`/安全修复）。
 - 2026-12-23：优化版（测试）：`memguard` 加防重入锁/开机 5 分钟宽限/30 秒去抖/`rmmod` 检查/Top RSS 日志/zram 余量判断；`memlog` 默认改写 `/tmp/mem.log` 避免持续写 NAND；`sing-box-mem` 避免重复重建软链接；补 `net.ipv6.conf.default.accept_source_route=0`；`patch-fit.sh`/`verify-image.sh` 清理临时目录且动态校验 crc32/sha1/sha256；工作流增加 `concurrency`、`xxd` 依赖、`sdk/dl` 与 Go 缓存、固定 PassWall commit SHA（支持手动覆盖及 `prerelease` 选项）、改回使用 OpenWrt 25.12.7 官方源 `collectd`、合并单次 SDK 编译并改用临时 `FILES` 目录注入公钥。
 - 2026-12-23：最终版，升级到 OpenWrt 25.12.7。修复 uhttpd（LuCI 网页服务）未登录即可 root 执行命令的严重漏洞（CVSS 9.8）及 LuCI 拒绝服务，dnsmasq、odhcpd、busybox（含 WAN 口 udhcpc 崩溃）、hostapd、procd 等多项安全问题；内核 6.12.122、mac80211 6.18.67。第六版的全部配置与优化原样保留；上游 PR #25952 仍未回合 25.12，设备树保留区继续由构建脚本修正。Release 不再标记为预发布。
 - 2026-12-19：第六版，watchcat 改为两层——10 分钟 ping 不通先重启 WAN 接口（restart_iface，每 30 秒探测一次），6 小时仍不通再重启路由器（ping_reboot，每 60 秒探测，强制延迟 60 秒）；探测地址从默认的 8.8.8.8 改为 223.5.5.5、119.29.29.29，只走 IPv4（默认 8.8.8.8 在国内常丢包，日志反复出现 Could not reach 8.8.8.8）。由首启脚本写入，替换原有 watchcat 配置（保留配置升级也会替换）。

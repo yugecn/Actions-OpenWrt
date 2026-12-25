@@ -12,7 +12,7 @@ on:
         type: string
         default: ''
       pw_luci_rev:
-        description: '可选：覆盖 kiddin9/openwrt-passwall 的 commit SHA'
+        description: '可选：覆盖 sjnhnp/openwrt-passwall 的 commit SHA'
         type: string
         default: ''
   push:
@@ -33,7 +33,7 @@ env:
   TGT: qualcommax/ipq60xx
   PROFILE: linksys_mr7350
   PW_PKG_REV: 2aa6a1db882bc0d3d00d2a74d39c343b4dbcebbe
-  PW_LUCI_REV: eeddb2ac2332b8f411c38439785067e556fa2dc2
+  PW_LUCI_REV: 4a2540703cf534c8285d02025d7abc0d118ffaa7
 
 jobs:
   build:
@@ -84,7 +84,7 @@ jobs:
           echo "passwall_packages commit: $PW_PKG"
           echo "passwall_luci commit: $PW_LUCI"
           { echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
-            echo "src-git passwall_luci https://github.com/kiddin9/openwrt-passwall.git^$PW_LUCI"
+            echo "src-git passwall_luci https://github.com/sjnhnp/openwrt-passwall.git^$PW_LUCI"
             cat feeds.conf.default; } > feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -p passwall_packages chinadns-ng tcping sing-box
