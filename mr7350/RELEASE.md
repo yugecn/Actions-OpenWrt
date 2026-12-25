@@ -2,7 +2,7 @@ Linksys MR7350（qualcommax/ipq60xx）优化版固件，基于 OpenWrt 25.12.7 �
 
 - 25.12.7 修复 uhttpd（LuCI）无需登录即可以 root 执行命令的严重漏洞，以及 dnsmasq、odhcpd、busybox、hostapd 等安全问题，建议升级。
 - 内核、驱动（ath11k、nss-dp、交换芯片）与官方 25.12.7 完全一致，未打 NSS 补丁。
-- PassWall：`yugecn/openwrt-passwall`（`a19ed3c5`，fork 自 `sjnhnp/openwrt-passwall`，含 `fw4/nftables` 修复与 512MB 内存分级优化）+ `openwrt-passwall-packages`（`2aa6a1db`，`sing-box 1.14.11` 内核，nftables 透明代理），已固定 commit SHA。
+- PassWall：`yugecn/openwrt-passwall`（`32ffc351`，fork 自 `sjnhnp/openwrt-passwall`，合入官方最新修复与 512MB 内存分级优化）+ `openwrt-passwall-packages`（`2aa6a1db`，`sing-box 1.14.11` 内核，nftables 透明代理），已固定 commit SHA。
 - `collectd` 及其 7 个模块改回使用 OpenWrt 25.12.7 官方源，避免自编包与官方源后续在线装包冲突。
 - 界面默认中文，时区 Asia/Shanghai，管理地址 192.168.2.1（避开光猫的 192.168.1.1），root 无密码（首次登录请立即设置密码）。
 - adblock-fast 默认关闭，自带 anti-AD 列表，开启即用；PassWall 已关闭“DNS 重定向”，两者可共存。SQM 默认关闭（PPPoE 拨号启用时请改绑 `pppoe-wan`）。
