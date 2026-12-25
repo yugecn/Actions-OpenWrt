@@ -142,19 +142,16 @@ jobs:
           cd ib
           make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES="$FILES_DIR" ADD_LOCAL_KEY=1
           cd "bin/targets/$TGT"
-          cp -v "$GITHUB_WORKSPACE"/ib/packages/*.apk .
           ls -la
           bash "$GITHUB_WORKSPACE/mr7350/verify-image.sh" *mr7350*sysupgrade.bin
-          sha256sum *mr7350* *.apk > sha256sums-mr7350.txt
+          sha256sum *mr7350* > sha256sums-mr7350.txt
           echo "OUT=$PWD" >> "$GITHUB_ENV"
           echo "TAG=mr7350-$VER-$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: mr7350-${{ env.VER }}
-          path: |
-            ${{ env.OUT }}/*mr7350*
-            ${{ env.OUT }}/*.apk
+          path: ${{ env.OUT }}/*mr7350*
 
       - name: 发布 Release
         uses: softprops/action-gh-release@v2
@@ -163,6 +160,4 @@ jobs:
           name: MR7350 OpenWrt ${{ env.VER }} (${{ env.TAG }})
           prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
           body_path: mr7350/RELEASE.md
-          files: |
-            ${{ env.OUT }}/*mr7350*
-            ${{ env.OUT }}/*.apk
+          files: ${{ env.OUT }}/*mr7350*
