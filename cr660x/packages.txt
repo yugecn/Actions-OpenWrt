@@ -1,6 +1,6 @@
 # 基础与中文
 luci luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-package-manager-zh-cn
-# PassWall（kiddin9 版，sing-box 内核，nftables）
+# PassWall（yugecn/openwrt-passwall，sing-box 内核，nftables）
 -dnsmasq dnsmasq-full
 luci-app-passwall luci-i18n-passwall-zh-cn sing-box chinadns-ng tcping
 # PassWall 透明代理（nftables tproxy/socket）：PassWall 的 Kconfig select 不会被 ImageBuilder 带上，显式装

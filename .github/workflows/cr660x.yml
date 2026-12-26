@@ -2,20 +2,39 @@ name: CR660x OpenWrt
 
 on:
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: '将生成的 Release 标记为预发布（测试版）'
+        type: boolean
+        default: false
+      pw_pkg_rev:
+        description: '可选：覆盖 openwrt-passwall-packages 的 commit SHA'
+        type: string
+        default: ''
+      pw_luci_rev:
+        description: '可选：覆盖 yugecn/openwrt-passwall 的 commit SHA'
+        type: string
+        default: ''
   push:
     branches: [master]
     paths:
       - 'cr660x/**'
       - '.github/workflows/cr660x.yml'
 
+concurrency:
+  group: cr660x-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 env:
-  VER: 25.12.6
+  VER: 25.12.7
   TGT: ramips/mt7621
-  # CR6606 联通版 / CR6608 移动版 / CR6609 电信版，同一硬件，官方各有 profile
-  PROFILES: xiaomi_mi-router-cr6606 xiaomi_mi-router-cr6608 xiaomi_mi-router-cr6609
+  # 基于 CR6608 打包，再由 make-unified.sh 注入 CR6606/CR6608/CR6609 三合一通刷标识
+  PROFILE: xiaomi_mi-router-cr6608
+  PW_PKG_REV: 2aa6a1db882bc0d3d00d2a74d39c343b4dbcebbe
+  PW_LUCI_REV: 32ffc351621bd9d7718094464a23c3d20fa27809
 
 jobs:
   build:
@@ -28,7 +47,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential clang flex bison g++ gawk \
             gettext git libncurses-dev libssl-dev python3-dev python3-setuptools \
-            rsync swig unzip zlib1g-dev file wget zstd device-tree-compiler u-boot-tools
+            rsync swig unzip zlib1g-dev file wget zstd jq device-tree-compiler u-boot-tools
 
       - name: 下载官方 SDK 与 ImageBuilder
         run: |
@@ -42,17 +61,30 @@ jobs:
           tar --zstd -xf $SDK -C sdk --strip-components=1
           tar --zstd -xf $IB -C ib --strip-components=1
 
+      - name: 缓存 SDK 下载与 Go 编译缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            sdk/dl
+            ~/.cache/go-build
+          key: cr660x-sdk-${{ env.VER }}-${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}-${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
+          restore-keys: |
+            cr660x-sdk-${{ env.VER }}-
+
       - name: 编译 PassWall 及依赖
         working-directory: sdk
+        env:
+          PW_PKG: ${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
+          PW_LUCI: ${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
         run: |
-          { echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main"
-            echo "src-git passwall_luci https://github.com/kiddin9/openwrt-passwall.git;main"
+          echo "passwall_packages commit: $PW_PKG"
+          echo "passwall_luci commit: $PW_LUCI"
+          { echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
+            echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
             cat feeds.conf.default; } > feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -p passwall_packages chinadns-ng tcping sing-box
           ./scripts/feeds install -p passwall_luci luci-app-passwall
-          # collectd 和 MR7350 一样由 SDK 自编，保证与 luci-app-statistics 版本匹配
-          ./scripts/feeds install -p packages collectd
           make defconfig
           cat >> .config <<'CFG'
           CONFIG_ALL=n
@@ -69,14 +101,6 @@ jobs:
           CONFIG_PACKAGE_luci-app-passwall_INCLUDE_ShadowsocksR_Libev_Client=n
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=m
-          CONFIG_PACKAGE_collectd=m
-          CONFIG_PACKAGE_collectd-mod-rrdtool=m
-          CONFIG_PACKAGE_collectd-mod-cpu=m
-          CONFIG_PACKAGE_collectd-mod-interface=m
-          CONFIG_PACKAGE_collectd-mod-load=m
-          CONFIG_PACKAGE_collectd-mod-memory=m
-          CONFIG_PACKAGE_collectd-mod-network=m
-          CONFIG_PACKAGE_collectd-mod-iwinfo=m
           CONFIG_PACKAGE_chinadns-ng=m
           CONFIG_PACKAGE_tcping=m
           CONFIG_PACKAGE_sing-box=m
@@ -90,52 +114,44 @@ jobs:
           CFG
           sed -i 's/^ *//' .config
           make defconfig
-          # collectd 默认会带上全部模块（nut/snmp/perl 等，nut 在 25.12 编译失败），只留需要的 7 个
-          KEEP='rrdtool|cpu|interface|load|memory|network|iwinfo'
-          sed -i -E "/^CONFIG_PACKAGE_collectd-mod-($KEEP)=/! s/^CONFIG_PACKAGE_(collectd-mod-[^=]+)=[my]$/# CONFIG_PACKAGE_\1 is not set/" .config
-          grep -E '^CONFIG_ALL' .config || true
-          make defconfig
-          grep -E '^CONFIG_PACKAGE_collectd|passwall-zh-cn|LUCI_LANG_zh_Hans' .config
-          # sing-box 只保留 utls/quic/wireguard，确认生效
+          grep -E '^CONFIG_ALL|passwall-zh-cn|LUCI_LANG_zh_Hans' .config || true
           grep -E 'SING_BOX_BUILD' .config
           grep -qE '^CONFIG_SING_BOX_BUILD_(ACME|CLASH_API|GVISOR|TAILSCALE)=y' .config && { echo 'sing-box 精简选项未生效'; exit 1; } || true
-          for p in chinadns-ng tcping sing-box luci-app-passwall collectd; do
-            make package/$p/compile -j$(nproc) || make package/$p/compile -j1 V=s
-          done
+          make package/chinadns-ng/compile package/tcping/compile package/sing-box/compile package/luci-app-passwall/compile -j$(nproc) \
+            || make package/chinadns-ng/compile package/tcping/compile package/sing-box/compile package/luci-app-passwall/compile -j1 V=s
           find bin/packages -name '*.apk' | sort
 
-      - name: 打包固件
+      - name: 打包固件（CR660x 三合一通刷）
         run: |
           find sdk/bin/packages -name '*.apk' \( -name 'luci-app-passwall*' -o -name 'luci-i18n-passwall*' \
-            -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' -o -name 'collectd*' \) -exec cp -v {} ib/packages/ \;
-          mkdir -p ib/keys cr660x/files/etc/apk/keys
-          [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem cr660x/files/etc/apk/keys/sdk-key.pem || true
+            -o -name 'sing-box*' -o -name 'chinadns-ng*' -o -name 'tcping*' \) -exec cp -v {} ib/packages/ \;
+          FILES_DIR=$(mktemp -d)
+          trap 'rm -rf "$FILES_DIR"' EXIT
+          cp -a cr660x/files/. "$FILES_DIR/"
+          mkdir -p ib/keys "$FILES_DIR/etc/apk/keys"
+          [ -s sdk/public-key.pem ] && cp sdk/public-key.pem ib/keys/sdk-key.pem && cp sdk/public-key.pem "$FILES_DIR/etc/apk/keys/sdk-key.pem" || true
           PKGS=$(grep -v '^#' cr660x/packages.txt | tr '\n' ' ')
           cd ib
-          for P in $PROFILES; do
-            make image PROFILE=$P PACKAGES="$PKGS" FILES=$GITHUB_WORKSPACE/cr660x/files ADD_LOCAL_KEY=1
-          done
-          cd bin/targets/$TGT
+          make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES="$FILES_DIR" ADD_LOCAL_KEY=1
+          FWTOOL="$GITHUB_WORKSPACE/ib/staging_dir/host/bin/fwtool"
+          cd "bin/targets/$TGT"
+          bash "$GITHUB_WORKSPACE/cr660x/make-unified.sh" . "$FWTOOL"
           ls -la
-          for m in cr6606 cr6608 cr6609; do bash $GITHUB_WORKSPACE/cr660x/verify-image.sh . $m; done
-          sha256sum *cr660* > sha256sums-cr660x.txt
-          echo "OUT=$PWD" >> $GITHUB_ENV
-          echo "TAG=cr660x-$VER-$(date +%Y%m%d%H%M)" >> $GITHUB_ENV
+          bash "$GITHUB_WORKSPACE/cr660x/verify-image.sh" . "$FWTOOL"
+          sha256sum *cr660x* > sha256sums-cr660x.txt
+          echo "OUT=$PWD" >> "$GITHUB_ENV"
+          echo "TAG=cr660x-$VER-$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: cr660x-${{ env.VER }}
-          path: |
-            ${{ env.OUT }}/*cr660*
-            ${{ env.OUT }}/*.manifest
+          path: ${{ env.OUT }}/*cr660x*
 
       - name: 发布 Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           name: CR660x OpenWrt ${{ env.VER }} (${{ env.TAG }})
-          prerelease: true
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
           body_path: cr660x/RELEASE.md
-          files: |
-            ${{ env.OUT }}/*cr660*
-            ${{ env.OUT }}/*.manifest
+          files: ${{ env.OUT }}/*cr660x*

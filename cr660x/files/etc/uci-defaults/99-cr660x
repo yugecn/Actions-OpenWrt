@@ -24,7 +24,7 @@ case "$(uci -q get network.lan.ipaddr)" in
     uci -q commit network
     ;;
 esac
-# 内存记录：每 10 分钟一行写 /root/mem.log，方便长时间挂机看走势
+# 内存记录：每 10 分钟一行写 /tmp/mem.log（内存盘，避免磨损闪存），方便观察内存走势
 grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
 /etc/init.d/cron enable
 # PassWall：关闭“DNS 重定向”。开着时 PassWall 另起一个 dnsmasq（11400 端口）并把所有 53 端口查询转过去，
@@ -35,6 +35,8 @@ grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/me
 [ -s /etc/config/passwall ] || { [ -f /usr/share/passwall/0_default_config ] && cp -f /usr/share/passwall/0_default_config /etc/config/passwall; }
 if [ -s /etc/config/passwall ]; then
   uci -q set passwall.@global[0].dns_redirect='0'
+  # CR660x 只有 256MB 内存，默认关闭智能优选以省下第二个 sing-box 进程（约 45MB）；需用时可在界面开启
+  uci -q set passwall.@global[0].failover_enable='0'
   # sing-box 经包装脚本启动，带 GOMEMLIMIT 软上限，减少 Go 堆膨胀
   [ -x /usr/bin/sing-box-mem ] && uci -q set passwall.@global_app[0].sing_box_file='/usr/bin/sing-box-mem'
   uci -q commit passwall
