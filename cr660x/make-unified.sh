@@ -21,7 +21,7 @@ jq '.supported_devices = ["xiaomi,mi-router-cr6606","xiaomi,mi-router-cr6608","x
 # 2. 剥离旧 trailer，保留完整的 sysupgrade-xiaomi_mi-router-cr6608/ 在前，
 #    在尾部追加 cr6606/CONTROL 与 cr6609/CONTROL（兼顾 nand_do_platform_check 校验与几乎零体积增加）
 cp "$SU_IN" "$TMP/sys.tar"
-"$FWTOOL" -q -t "$TMP/sys.tar"
+"$FWTOOL" -q -t -i "$TMP/meta_stripped.json" "$TMP/sys.tar"
 
 python3 - "$TMP/sys.tar" "$TMP/sys_new.tar" <<'PY'
 import io, sys, tarfile
