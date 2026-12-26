@@ -45,10 +45,11 @@
 - MR7350 是双分区。启动连续失败或反复断电会自动切到另一个分区，那边是上一次刷的固件；“高级重启”插件里可以手动切换。
   确认当前分区：`fw_printenv | grep boot_part`。
 - 故障安全模式：断电重启，灯开始闪时连续短按复位键，电脑有线接 LAN 口、手动设 192.168.1.2/24，`ssh root@192.168.1.1`，先 `mount_root` 再改配置。故障安全模式固定用 192.168.1.1，进之前先拔掉光猫的线。
-- 内存记录：`/tmp/mem.log`（内存盘，避免持续写 NAND）每 10 分钟一行（MemFree/MemAvailable/SwapFree/连接数），保留最近 2000 行；如需跨重启持久记录，可给 cron 传参 `/usr/sbin/memlog /root/mem.log`。
+- 内存记录：`/tmp/mem.log`（内存盘，避免持续写 NAND）每 10 分钟一行（MemFree/MemAvailable/SwapFree/连接数），保留最近 1000 行；如需跨重启持久记录，可给 cron 传参 `/usr/sbin/memlog /root/mem.log`。
 
 ## 更新记录
 
+- 2026-12-26：`passwall_luci` 切换至自维护 fork [`yugecn/openwrt-passwall`](https://github.com/yugecn/openwrt-passwall)（`32ffc351`），合入原版 4 项关键修复（nftables 基础链补建、停止服务时测速修复、`apk --no-network` 离线版本查询、日志截断保留 500 行）并优化 512MB 分级 `GOMEMLIMIT`（双进程主 64MiB / 副 48MiB，单进程 80MiB）与 `sing-box-mem` 兜底不覆盖策略；14 小时实机压测验证 `memguard` 成功拦截回收 `ath11k` 驱动内存（一次释放约 121MB），整机负载 0.01–0.08、无重启。
 - 2026-12-25：`openwrt-passwall-packages` 更新到 `2aa6a1db`（`sing-box 1.14.11`）；`passwall_luci` 因 `kiddin9/openwrt-passwall` 重构改名为 `KWall`（删除了 `luci-app-passwall`），改为使用 `sjnhnp/openwrt-passwall`（`4a254070`，`26.12.13-r414` + 18 项 `fw4/nftables`/安全修复）。
 - 2026-12-23：优化版（测试）：`memguard` 加防重入锁/开机 5 分钟宽限/30 秒去抖/`rmmod` 检查/Top RSS 日志/zram 余量判断；`memlog` 默认改写 `/tmp/mem.log` 避免持续写 NAND；`sing-box-mem` 避免重复重建软链接；补 `net.ipv6.conf.default.accept_source_route=0`；`patch-fit.sh`/`verify-image.sh` 清理临时目录且动态校验 crc32/sha1/sha256；工作流增加 `concurrency`、`xxd` 依赖、`sdk/dl` 与 Go 缓存、固定 PassWall commit SHA（支持手动覆盖及 `prerelease` 选项）、改回使用 OpenWrt 25.12.7 官方源 `collectd`、合并单次 SDK 编译并改用临时 `FILES` 目录注入公钥。
 - 2026-12-23：最终版，升级到 OpenWrt 25.12.7。修复 uhttpd（LuCI 网页服务）未登录即可 root 执行命令的严重漏洞（CVSS 9.8）及 LuCI 拒绝服务，dnsmasq、odhcpd、busybox（含 WAN 口 udhcpc 崩溃）、hostapd、procd 等多项安全问题；内核 6.12.122、mac80211 6.18.67。第六版的全部配置与优化原样保留；上游 PR #25952 仍未回合 25.12，设备树保留区继续由构建脚本修正。Release 不再标记为预发布。

@@ -1,36 +1,32 @@
 # Actions-OpenWrt
 
-[![LICENSE](https://img.shields.io/github/license/mashape/apistatus.svg?style=flat-square&label=LICENSE)](https://github.com/P3TERX/Actions-OpenWrt/blob/master/LICENSE)
-[![GitHub Stars](https://img.shields.io/github/stars/P3TERX/Actions-OpenWrt.svg?style=flat-square&label=Stars&logo=github)](https://github.com/P3TERX/Actions-OpenWrt/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/P3TERX/Actions-OpenWrt.svg?style=flat-square&label=Forks&logo=github)](https://github.com/P3TERX/Actions-OpenWrt/fork)
+基于 **OpenWrt 25.12.7** 官方 SDK 与 ImageBuilder 的自用固件自动构建仓库（GitHub Actions）。
 
-Build OpenWrt using GitHub Actions
+## 维护机型
 
-> Linksys MR7350 固件见 [mr7350/README.md](mr7350/README.md)（工作流 `mr7350.yml`）。
-> 小米 CR660x（CR6606/CR6608/CR6609）固件见 [cr660x/README.md](cr660x/README.md)（工作流 `cr660x.yml`）。
+| 机型 | 架构 / Target | 工作流 | 详细文档 |
+|---|---|---|---|
+| **Linksys MR7350** | `qualcommax/ipq60xx` (ARM64, 512MB RAM) | [.github/workflows/mr7350.yml](.github/workflows/mr7350.yml) | [mr7350/README.md](mr7350/README.md) |
+| **小米 CR660x**（CR6606 / CR6608 / CR6609 三合一通刷） | `ramips/mt7621` (MIPS, 256MB RAM) | [.github/workflows/cr660x.yml](.github/workflows/cr660x.yml) | [cr660x/README.md](cr660x/README.md) |
 
-[Read the details in my blog (in Chinese) | 中文教程](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
+## 核心特性
 
-## Usage
+- **官方原生内核与驱动**：完全采用 OpenWrt 25.12.7 官方内核与开源无线驱动（`ath11k` / `mt7915e`），不打第三方闭源驱动或 NSS 补丁，保证底层稳定性。
+- **PassWall（sing-box 内核 + nftables）**：使用自维护分支 [`yugecn/openwrt-passwall`](https://github.com/yugecn/openwrt-passwall) 与 `openwrt-passwall-packages`（固定 commit SHA 构建，`sing-box` 精简仅保留 `utls`/`quic`/`wireguard`），同时提供独立 `.apk` 更新包发布。
+- **广告过滤与统计监控**：内置 `adblock-fast`（默认关闭，自带 anti-AD 列表，与 PassWall 关闭 DNS 重定向后共存）、`luci-app-statistics`（直接采用官方源 `collectd`）、`watchcat` 两层断网自愈。
+- **低内存与闪存寿命优化**：
+  - 启用 `zram-swap`、调优 `vm.swappiness` 与 `nf_conntrack` 超时；
+  - `sing-box` 经包装脚本设置 `GOMEMLIMIT` 软上限（MR7350 双进程 64MiB/48MiB，CR660x 默认单进程省 ~45MB 内存）；
+  - 内存监控日志默认写入 `/tmp/mem.log`（内存盘），避免持续擦写 NAND 闪存；
+  - MR7350 修正设备树保留内存（85MB → 55MB）并配备 `memguard` 定时守护回收 `ath11k` 驱动内存。
+- **开箱即用与安全加固**：默认中文界面、`Asia/Shanghai` 时区、国内优先 NTP、默认管理地址 `192.168.2.1`（避开光猫网段）、SSH 仅监听 LAN 并限制空闲超时与密码重试、WAN 入站丢弃与禁 ping、无线国家码默认 `CN`。
 
-- Click the [Use this template](https://github.com/P3TERX/Actions-OpenWrt/generate) button to create a new repository.
-- Generate `.config` files using [Lean's OpenWrt](https://github.com/coolsnowwolf/lede) source code. ( You can change it through environment variables in the workflow file. )
-- Push `.config` file to the GitHub repository, and the build starts automatically.Progress can be viewed on the Actions page.
-- When the build is complete, click the `Artifacts` button in the upper right corner of the Actions page to download the binaries.
+## 下载与构建
 
-## Acknowledgments
-
-- [Microsoft](https://www.microsoft.com)
-- [Microsoft Azure](https://azure.microsoft.com)
-- [GitHub](https://github.com)
-- [GitHub Actions](https://github.com/features/actions)
-- [tmate](https://github.com/tmate-io/tmate)
-- [mxschmitt/action-tmate](https://github.com/mxschmitt/action-tmate)
-- [csexton/debugger-action](https://github.com/csexton/debugger-action)
-- [Cisco](https://www.cisco.com/)
-- [OpenWrt](https://github.com/openwrt/openwrt)
-- [Lean's OpenWrt](https://github.com/coolsnowwolf/lede)
+- **固件下载**：前往本仓库 [Releases](../../releases) 下载对应机型的 `sysupgrade.bin`（网页升级）或 `factory.bin` / `firmware.bin`（首次刷入）。
+- **独立 PassWall APK**：前往 [`yugecn/openwrt-passwall` Releases](https://github.com/yugecn/openwrt-passwall/releases) 获取单独的 `.apk` 包。
+- **手动触发构建**：在 Actions 页面选择对应工作流，支持勾选是否标记为 `prerelease` 测试版，以及可选覆盖 PassWall commit SHA。
 
 ## License
 
-[MIT](https://github.com/P3TERX/Actions-OpenWrt/blob/master/LICENSE) © P3TERX
+基于 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt)（[MIT License](LICENSE)）。
