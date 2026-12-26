@@ -33,7 +33,7 @@ env:
   TGT: qualcommax/ipq60xx
   PROFILE: linksys_mr7350
   PW_PKG_REV: 2aa6a1db882bc0d3d00d2a74d39c343b4dbcebbe
-  PW_LUCI_REV: 32ffc351621bd9d7718094464a23c3d20fa27809
+  PW_LUCI_REV: d8116fb782b414be59d3fdb3cbfa82b6d11943c9
 
 jobs:
   build:
