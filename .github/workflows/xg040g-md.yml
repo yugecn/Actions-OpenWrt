@@ -32,6 +32,7 @@ env:
   PONWRT_REV: c2dec6dfb81255ba739eec13f186573318316fb8
   PW_PKG_REV: 2aa6a1db882bc0d3d00d2a74d39c343b4dbcebbe
   PW_LUCI_REV: d8116fb782b414be59d3fdb3cbfa82b6d11943c9
+  TIMECONTROL_REV: 52b82003a9392fb2692662bb702d5610ce9ec505
 
 jobs:
   build:
@@ -90,17 +91,20 @@ jobs:
             xg040g-md-ccache-${{ inputs.ponwrt_rev || env.PONWRT_REV }}-
             xg040g-md-ccache-
 
-      - name: 更新并安装 feeds（含 PassWall）
+      - name: 更新并安装 feeds（含 PassWall 与 timecontrol）
         working-directory: ponwrt
         env:
           PW_PKG: ${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
           PW_LUCI: ${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
+          TC_REV: ${{ env.TIMECONTROL_REV }}
         run: |
           echo "passwall_packages commit: $PW_PKG"
           echo "passwall_luci commit: $PW_LUCI"
+          echo "timecontrol commit: $TC_REV"
           {
             echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
             echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
+            echo "src-git timecontrol https://github.com/sirpdboy/luci-app-timecontrol.git^$TC_REV"
             cat feeds.conf.default
           } > feeds.conf
           ./scripts/feeds update -a
@@ -127,6 +131,8 @@ jobs:
             CONFIG_PACKAGE_chinadns-ng \
             CONFIG_PACKAGE_tcping \
             CONFIG_PACKAGE_luci-app-wol \
+            CONFIG_PACKAGE_luci-app-timecontrol \
+            CONFIG_PACKAGE_luci-i18n-timecontrol-zh-cn \
             CONFIG_LUCI_LANG_zh_Hans; do
             grep -qE "^${sym}=[ym]$" .config || { echo "::error::${sym} 在 defconfig 后被丢弃"; exit 1; }
           done
