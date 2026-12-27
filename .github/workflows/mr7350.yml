@@ -38,6 +38,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -60,15 +61,24 @@ jobs:
           tar --zstd -xf $SDK -C sdk --strip-components=1
           tar --zstd -xf $IB -C ib --strip-components=1
 
-      - name: 缓存 SDK 下载与 Go 编译缓存
-        uses: actions/cache@v4
+      # 拆分缓存：dl 与 go-build 只按 VER + PW_PKG_REV 做 key，避免修改 PW_LUCI_REV 导致缓存失效
+      - name: 恢复 SDK 下载缓存
+        id: restore-dl
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            sdk/dl
-            ~/.cache/go-build
-          key: mr7350-sdk-${{ env.VER }}-${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}-${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
+          path: sdk/dl
+          key: mr7350-dl-${{ env.VER }}-${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
           restore-keys: |
-            mr7350-sdk-${{ env.VER }}-
+            mr7350-dl-${{ env.VER }}-
+
+      - name: 恢复 Go 编译缓存
+        id: restore-go
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: mr7350-go-${{ env.VER }}-${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
+          restore-keys: |
+            mr7350-go-${{ env.VER }}-
 
       - name: 修正 MR7350 设备树保留内存（PR #25952）
         run: |
@@ -118,7 +128,17 @@ jobs:
           CFG
           sed -i 's/^ *//' .config
           make defconfig
-          grep -E '^CONFIG_ALL|passwall-zh-cn|LUCI_LANG_zh_Hans' .config || true
+          # 校验关键包未被 defconfig 静默裁掉
+          for sym in \
+            CONFIG_PACKAGE_luci-app-passwall \
+            CONFIG_PACKAGE_luci-i18n-passwall-zh-cn \
+            CONFIG_PACKAGE_chinadns-ng \
+            CONFIG_PACKAGE_tcping \
+            CONFIG_PACKAGE_sing-box \
+            CONFIG_LUCI_LANG_zh_Hans; do
+            grep -qE "^${sym}=[ym]$" .config || { echo "::error::${sym} 在 defconfig 后被丢弃"; exit 1; }
+          done
+          echo "All required package selections survived defconfig"
           # sing-box 只保留 utls/quic/wireguard，确认生效
           grep -E 'SING_BOX_BUILD' .config
           grep -qE '^CONFIG_SING_BOX_BUILD_(ACME|CLASH_API|GVISOR|TAILSCALE)=y' .config && { echo 'sing-box 精简选项未生效'; exit 1; } || true
@@ -126,7 +146,26 @@ jobs:
           make package/chinadns-ng/compile package/tcping/compile package/sing-box/compile package/luci-app-passwall/compile -j$(nproc) \
             || make package/chinadns-ng/compile package/tcping/compile package/sing-box/compile package/luci-app-passwall/compile -j1 V=s
           find bin/packages -name '*.apk' | sort
+          # 校验必需的 APK 全部生成
+          for p in luci-app-passwall luci-i18n-passwall-zh-cn sing-box chinadns-ng tcping; do
+            find bin/packages -name "${p}-*.apk" -o -name "${p}_*.apk" | grep -q . \
+              || { echo "::error::缺少编译产物: ${p}"; exit 1; }
+          done
           ls -la $(find build_dir -path '*sing-box-*' -name sing-box -type f -perm -u+x | head -3) || true
+
+      - name: 保存 SDK 下载缓存
+        if: ${{ !cancelled() && steps.restore-dl.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: sdk/dl
+          key: ${{ steps.restore-dl.outputs.cache-primary-key }}
+
+      - name: 保存 Go 编译缓存
+        if: ${{ !cancelled() && steps.restore-go.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.restore-go.outputs.cache-primary-key }}
 
       - name: 打包固件
         run: |
