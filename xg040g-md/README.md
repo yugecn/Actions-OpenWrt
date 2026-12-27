@@ -1,0 +1,61 @@
+# Nokia XG-040G-MD (UBI) PonWrt 固件
+
+基于 [`pbs05/ponwrt`](https://github.com/pbs05/ponwrt)（ImmortalWrt + Linux 6.18 LTS + Airoha AN7581 xPON 栈）通过 GitHub Actions 编译，工作流 `.github/workflows/xg040g-md.yml`（仅手动触发 `workflow_dispatch`，支持 `prerelease` 标记及覆盖上游 commit SHA）。成品发布在 Releases（tag 以 `xg040g-md-` 开头）。
+
+## 硬件说明
+
+- **Nokia Bell XG-040G-MD**：Airoha AN7581DT 四核 Cortex-A53（1.2 GHz，带 8 核 NPU/PPE 硬件转发），512MB RAM，256MB SPI NAND，1×2.5G（EN8811H PHY，`lan1`）+ 3×1G（`lan2`–`lan4`），USB 3.0 + USB 2.0，EN7572 XG-PON 光口（`pon0`），**无 Wi-Fi**。
+- **闪存批次注意**：存在 SkyHigh `S35ML02G300` 与复旦微 `FM25G02B` 两种 SPI NAND，首次转 UBI 布局需配合支持复旦微的 U-Boot（[`pbs05/uboot-an758x`](https://github.com/pbs05/uboot-an758x)）。
+
+## 构建方式与 CI 优化
+
+- 固定 `pbs05/ponwrt`、`pbs05/openwrt-pon-userspace`、`immortalwrt/packages`（固定在移除 `lang/rust` 前的 `54a8cd9f`）、`yugecn/openwrt-passwall`、`openwrt-passwall-packages`、`sirpdboy/luci-app-timecontrol` 与 `Enceka/luci-app-airoha-npu` 的 commit SHA 构建，可复现。
+- 仅编译单机型 `nokia_xg-040g-md-ubi`，并在合并配置前移除多机型 `an7581.config` 中的 `=m` 项、在 `extra.config` 中显式启用全部板级驱动为 `=y`；发布前对 `.config` 与最终 `*.manifest` 做双重强校验，防止核心硬件驱动漏编。
+- 拆分缓存 `ponwrt/dl`、`ponwrt/.ccache` 与 `~/.cache/go-build`，并裁剪 host Rust LLVM 后端仅保留 `AArch64;X86` 以大幅缩短冷编译耗时。
+
+## 主题与插件清单
+
+- **主题**：仅保留 `luci-theme-bootstrap`（已移除 `luci-theme-argon`）。
+- **PON 核心**：`kmod-airoha-xpon`、`kmod-airoha-en7572`、`airoha-pond`、`airoha-ponctl`、`luci-app-pon` + 中文包。
+- **板级硬件驱动**：`kmod-phy-airoha-en8811h` + `airoha-en8811h-firmware`（2.5G `lan1`）、`kmod-regulator-userspace-consumer`（防止开机 ~34s USB 断电）、`kmod-usb3`、`block-mount`、`kmod-usb-storage*`、`kmod-fs-{ext4,vfat,exfat}`、`fitblk`、`kmod-leds-gpio`。
+- **预装插件（全带中文包）**：
+  - **`luci-app-passwall`**（`yugecn/openwrt-passwall` + 精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard` + `chinadns-ng` + `tcping`，默认 `dns_redirect=0`、经 `/usr/bin/sing-box-mem` 启动默认 `GOMEMLIMIT=64MiB`）
+  - **`luci-app-wol`**（网络唤醒）
+  - **`luci-app-timecontrol`**（`sirpdboy/luci-app-timecontrol`，支持 `nftables`/`fw4` 的上网时间/访问控制）
+  - **`luci-app-airoha-npu`**（`Enceka/luci-app-airoha-npu`，零后台轮询的 NPU / CPU / Frame Engine / PPE 硬件卸载状态看板与安全 PLL 超频）
+  - **`luci-app-watchcat`**（预配两层断网自愈：10m 重启 WAN、6h 重启路由，国内 DNS IPv4 探测；**默认关闭开机自启**，避免首次配网或桥接模式误重启）
+  - **`zram-swap`**（192MB 兜底）
+- **已精简移除**：`luci-theme-argon`、`luci-app-upnp` / `miniupnpd-nftables`、`kmod-ovpn-backports` 及无线驱动。
+
+## 针对移动宽带与 AN7581 的稳定性修补
+
+| 问题 | 来源 | 本固件处理 |
+|---|---|---|
+| 百兆口跑满突发流量拖卡 2.5G 口（`lan1` 丢包） | `pbs05/ponwrt#159`（移动 XG-PON + XG-040G-MD 实测） | 修改 `an7581.dtsi` 交换机 `port@6` `pause` → `asym-pause`（关闭 TX 流控） |
+| 华为 Combo PON OLT O5 后被踢下线 | `pbs05/openwrt-pon-userspace#21` | 本地固化合入 PR #21（ME 332 双向认证 / ANI-G Test / PM MEs / ONU-G Reboot） |
+| PPPoE IPv6 偶发停滞 | 社区实测 | 新增热插拔脚本 `40-xg040g-md-pon-gro`，`pon0` 就绪自动关闭 GRO |
+| 首次配网或桥接模式下 `watchcat` 误重启 | 光猫实际场景 | `98-watchcat-wan` 预配规则但默认 `disable`，拨号稳定后再按需开启 |
+| 闪存磨损与低内存保护 | 参考 MR7350 | `memlog` 每 10 分钟写 `/tmp/mem.log`；`zram` 192MB、`vm.swappiness=80`、`conntrack` 3600s、`sing-box-mem` 64MiB |
+
+## 安全加固与默认参数
+
+- 默认管理地址保留 **`192.168.1.1/24`**，主机名 `XG-040G-MD`，中文界面、`Asia/Shanghai` 时区、国内优先 NTP。
+- SSH 仅监听 LAN，空闲 10 分钟断开，每次连接最多 3 次密码重试；LuCI 启用 `rfc1918_filter`；防火墙 WAN 入站/转发 `DROP`、禁 ping、`drop_invalid`、`synflood_protect`；`dnsmasq` 开启重绑定保护；`sysctl` 加固并保留 `rp_filter=2`（兼容 PassWall 透明代理）与 PonWrt 原生 QDMA/NPU 调优。
+
+## 刷机与使用注意事项（固件无法代劳的事项）
+
+1. **务必先备份原厂 `bosa` 与 `ri` 分区**：刷机前先通过 [AN758x-Stock2UBI](https://github.com/pbs05/an758x-stock2ubi) 备份校准与身份分区并转为 UBI 布局；刷入固件后通过 U-Boot Web 或 LuCI `网络 → PON → 配置 → PON board data` 恢复。
+2. **备好 USB-TTL**：操作 UBI 布局与 U-Boot 前确认闪存型号（SkyHigh / 复旦微）并准备 USB-TTL 救砖。
+3. **2.5G `lan1` 冷启动偶发无收包（`pbs05/ponwrt#131`）**：少数批次断电冷启后 EN8811H 可能出现 2.5G link up 但无收包，执行 `ip link set lan1 down && ip link set lan1 up` 即可恢复。
+4. **不同片区 OLT 兼容**：已提前合入华为 Combo OLT 补丁；若遇中兴/烽火特定 OLT 掉线，可收集 `ponctl status` 与 `logread | grep -iE 'pon|omci'` 针对性排查。
+5. **硬件看门狗 28s 上限**：AN7581 WDT 最大 28s，`dmesg` 里 `procd` 出现超时调整提示属正常现象。
+6. **PassWall 与卸载/FullCone**：开启 PassWall 时不建议同时叠加 FullCone NAT 与硬件流卸载；可在 `luci-app-airoha-npu` 面板查看 PPE 硬件流状态。
+7. **网页/SSH 升级命令**（保留配置，勿加 `-n`）：
+   ```sh
+   scp -O ponwrt-airoha-an7581-nokia_xg-040g-md-ubi-squashfs-sysupgrade.itb root@192.168.1.1:/tmp/sysupgrade.itb
+   ssh root@192.168.1.1 "sysupgrade -T /tmp/sysupgrade.itb && /sbin/sysupgrade /tmp/sysupgrade.itb"
+   ```
+
+## 更新记录
+
+- 2026-12-27：新增 **Nokia XG-040G-MD (UBI)** 构建配置与工作流；修复单机型配置漏编板级驱动问题并加入 `.config (=y)` + `manifest` 双重断言；加入 `Enceka/luci-app-airoha-npu`、`sirpdboy/luci-app-timecontrol`、`luci-app-wol`、PassWall（`r416`）；合入 `#159` 交换机 `port@6` `asym-pause`、`pon-userspace#21` 华为 Combo OLT 补丁与 `pon0 gro off`；移植 MR7350 通用调优与安全加固；优化 Rust LLVM 裁剪与 Go 缓存。
