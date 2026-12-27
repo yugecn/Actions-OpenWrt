@@ -1,0 +1,25 @@
+#!/bin/sh
+# watchcat 两层：10 分钟断网先重启 WAN 接口，6 小时仍不通再重启路由器。
+# 探测改用国内公共 DNS（223.5.5.5、119.29.29.29），只走 IPv4，避免默认 8.8.8.8 在国内丢包误判。
+[ -f /etc/config/watchcat ] || touch /etc/config/watchcat
+while uci -q delete watchcat.@watchcat[0]; do :; done
+
+s=$(uci add watchcat watchcat)
+uci set watchcat.$s.mode='restart_iface'
+uci set watchcat.$s.interface='wan'
+uci set watchcat.$s.period='10m'
+uci set watchcat.$s.pingperiod='30s'
+uci set watchcat.$s.pinghosts='223.5.5.5 119.29.29.29'
+uci set watchcat.$s.addressfamily='ipv4'
+
+s=$(uci add watchcat watchcat)
+uci set watchcat.$s.mode='ping_reboot'
+uci set watchcat.$s.interface='wan'
+uci set watchcat.$s.period='6h'
+uci set watchcat.$s.pingperiod='60s'
+uci set watchcat.$s.pinghosts='223.5.5.5 119.29.29.29'
+uci set watchcat.$s.addressfamily='ipv4'
+uci set watchcat.$s.forcedelay='60'
+
+uci commit watchcat
+exit 0

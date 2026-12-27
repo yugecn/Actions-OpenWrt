@@ -1,0 +1,15 @@
+#!/bin/sh
+# PassWall 用的 sing-box 启动包装：若上层未指定 GOMEMLIMIT，则默认给 64MiB 软内存上限。
+# 经 /tmp/etc/passwall/bin 软链接启动真正的 sing-box，保持命令行匹配 PassWall 进程管理逻辑。
+: "${GOMEMLIMIT:=64MiB}"
+export GOMEMLIMIT
+d=/tmp/etc/passwall/bin
+if [ -d "$d" ]; then
+	if [ "$(readlink "$d/sing-box-real" 2>/dev/null)" != "/usr/bin/sing-box" ]; then
+		ln -sf /usr/bin/sing-box "$d/sing-box-real" 2>/dev/null
+	fi
+	if [ -L "$d/sing-box-real" ]; then
+		exec "$d/sing-box-real" "$@"
+	fi
+fi
+exec /usr/bin/sing-box "$@"

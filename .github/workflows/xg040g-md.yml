@@ -133,6 +133,8 @@ jobs:
             CONFIG_PACKAGE_luci-app-wol \
             CONFIG_PACKAGE_luci-app-timecontrol \
             CONFIG_PACKAGE_luci-i18n-timecontrol-zh-cn \
+            CONFIG_PACKAGE_zram-swap \
+            CONFIG_PACKAGE_luci-app-watchcat \
             CONFIG_LUCI_LANG_zh_Hans; do
             grep -qE "^${sym}=[ym]$" .config || { echo "::error::${sym} 在 defconfig 后被丢弃"; exit 1; }
           done
@@ -143,6 +145,13 @@ jobs:
           fi
           grep -qE '^CONFIG_SING_BOX_BUILD_(ACME|CLASH_API|GVISOR|TAILSCALE)=y' .config && { echo 'sing-box 精简选项未生效'; exit 1; } || true
           echo "All required selections survived defconfig"
+
+      - name: 注入系统调优与安全加固文件
+        working-directory: ponwrt
+        run: |
+          mkdir -p files
+          cp -a ../xg040g-md/files/. files/
+          find files -type f | sort
 
       - name: 下载源码包
         working-directory: ponwrt
