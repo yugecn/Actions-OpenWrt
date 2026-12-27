@@ -150,12 +150,15 @@ jobs:
             echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
             echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
             echo "src-git timecontrol https://github.com/sirpdboy/luci-app-timecontrol.git^$TC_REV"
-            echo "src-git airoha_npu https://github.com/Enceka/luci-app-airoha-npu.git^$NPU_REV"
             sed \
               -e "s|^src-git packages https://github\.com/immortalwrt/packages\.git\$|src-git packages https://github.com/immortalwrt/packages.git^$PKGS_REV|" \
               -e "s|^src-git pon_userspace https://github\.com/pbs05/openwrt-pon-userspace\.git\$|src-git pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git^$PON_US_REV|" \
               feeds.conf.default
           } > feeds.conf
+          # Enceka/luci-app-airoha-npu 的 Makefile 位于仓库根目录，需直接检出到 package/luci-app-airoha-npu
+          rm -rf package/luci-app-airoha-npu
+          git clone --filter=blob:none --no-checkout https://github.com/Enceka/luci-app-airoha-npu.git package/luci-app-airoha-npu
+          git -C package/luci-app-airoha-npu checkout "$NPU_REV"
           ./scripts/feeds update -a
 
           # 合入华为 Combo PON OLT 兼容补丁（pbs05/openwrt-pon-userspace#21：ME 332 / ANI-G Test / PM MEs / ONU-G Reboot）
