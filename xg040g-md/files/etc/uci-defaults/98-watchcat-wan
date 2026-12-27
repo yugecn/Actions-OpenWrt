@@ -22,4 +22,7 @@ uci set watchcat.$s.addressfamily='ipv4'
 uci set watchcat.$s.forcedelay='60'
 
 uci commit watchcat
+# 光猫首次配网或桥接模式下 pon0(wan) 无 IPv4 出口，默认先关闭 watchcat 自启，
+# 避免每 10 分钟重启 pon0 或 6 小时重启光猫；确认路由拨号正常后再按需开启。
+/etc/init.d/watchcat disable 2>/dev/null
 exit 0

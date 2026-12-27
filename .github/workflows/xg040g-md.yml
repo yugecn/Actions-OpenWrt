@@ -30,6 +30,8 @@ permissions:
 env:
   TARGET_NAME: nokia_xg-040g-md-ubi
   PONWRT_REV: c2dec6dfb81255ba739eec13f186573318316fb8
+  PON_USERSPACE_REV: c5c145a5dd551d78ae6384627b3257d3809ffdff
+  IMMORTAL_PKGS_REV: 54a8cd9fc5496dc330ee8c080c486e6cb498d229
   PW_PKG_REV: 2aa6a1db882bc0d3d00d2a74d39c343b4dbcebbe
   PW_LUCI_REV: d8116fb782b414be59d3fdb3cbfa82b6d11943c9
   TIMECONTROL_REV: 52b82003a9392fb2692662bb702d5610ce9ec505
@@ -72,7 +74,33 @@ jobs:
           git clone --filter=blob:none --no-checkout https://github.com/pbs05/ponwrt.git ponwrt
           git -C ponwrt checkout "$PONWRT"
 
-      # 拆分缓存：dl 与 .ccache 独立保存，避免配置微调挤掉编译缓存
+      - name: 修补 AN7581 DTS 交换机 port@6 TX 流控（#159）
+        working-directory: ponwrt
+        run: |
+          python3 - target/linux/airoha/dts/an7581.dtsi <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          txt = p.read_text(encoding="utf-8")
+          old = (
+              "\t\t\t\tport@6 {\n"
+              "\t\t\t\t\treg = <6>;\n"
+              "\t\t\t\t\tethernet = <&gdm1>;\n"
+              "\t\t\t\t\tphy-mode = \"internal\";\n\n"
+              "\t\t\t\t\tfixed-link {\n"
+              "\t\t\t\t\t\tspeed = <10000>;\n"
+              "\t\t\t\t\t\tfull-duplex;\n"
+              "\t\t\t\t\t\tpause;\n"
+              "\t\t\t\t\t};\n"
+              "\t\t\t\t};"
+          )
+          new = old.replace("\t\t\t\t\t\tpause;\n", "\t\t\t\t\t\tasym-pause;\n", 1)
+          assert txt.count(old) == 1, f"Expected 1 port@6 fixed-link match, found {txt.count(old)}"
+          p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+          print("Patched an7581.dtsi port@6: pause -> asym-pause (#159)")
+          PY
+
+      # 拆分缓存：dl、.ccache、go-build 独立保存
       - name: 恢复下载缓存
         id: restore-dl
         uses: actions/cache/restore@v4
@@ -92,43 +120,106 @@ jobs:
             xg040g-md-ccache-${{ inputs.ponwrt_rev || env.PONWRT_REV }}-
             xg040g-md-ccache-
 
-      - name: 更新并安装 feeds（含 PassWall、timecontrol 与 airoha-npu）
+      - name: 恢复 Go 编译缓存
+        id: restore-go
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: xg040g-md-go-${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
+          restore-keys: |
+            xg040g-md-go-
+
+      - name: 更新并安装 feeds（含 PassWall、timecontrol、airoha-npu 及移动 OLT 补丁）
         working-directory: ponwrt
         env:
           PW_PKG: ${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
           PW_LUCI: ${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
           TC_REV: ${{ env.TIMECONTROL_REV }}
           NPU_REV: ${{ env.AIROHA_NPU_REV }}
+          PON_US_REV: ${{ env.PON_USERSPACE_REV }}
+          PKGS_REV: ${{ env.IMMORTAL_PKGS_REV }}
         run: |
           echo "passwall_packages commit: $PW_PKG"
           echo "passwall_luci commit: $PW_LUCI"
           echo "timecontrol commit: $TC_REV"
           echo "airoha_npu commit: $NPU_REV"
+          echo "pon_userspace commit: $PON_US_REV"
           # immortalwrt/packages 在 3a9f8b5d (2026-12-20) 移除了 lang/rust，
-          # 而 ponwrt c2dec6df 的 include/rust-values.mk 仍依赖 feeds/packages 的 rust/host，
-          # 因此固定 packages feed 到移除前的最后一个提交 54a8cd9f。
+          # 固定到 54a8cd9f 以匹配 ponwrt c2dec6df；固定 pon_userspace 以精确合入 PR #21。
           {
             echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
             echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
             echo "src-git timecontrol https://github.com/sirpdboy/luci-app-timecontrol.git^$TC_REV"
             echo "src-git airoha_npu https://github.com/Enceka/luci-app-airoha-npu.git^$NPU_REV"
-            sed 's|^src-git packages https://github\.com/immortalwrt/packages\.git$|src-git packages https://github.com/immortalwrt/packages.git^54a8cd9fc5496dc330ee8c080c486e6cb498d229|' feeds.conf.default
+            sed \
+              -e "s|^src-git packages https://github\.com/immortalwrt/packages\.git\$|src-git packages https://github.com/immortalwrt/packages.git^$PKGS_REV|" \
+              -e "s|^src-git pon_userspace https://github\.com/pbs05/openwrt-pon-userspace\.git\$|src-git pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git^$PON_US_REV|" \
+              feeds.conf.default
           } > feeds.conf
           ./scripts/feeds update -a
+
+          # 合入华为 Combo PON OLT 兼容补丁（pbs05/openwrt-pon-userspace#21：ME 332 / ANI-G Test / PM MEs / ONU-G Reboot）
+          git -C feeds/pon_userspace apply --check "$GITHUB_WORKSPACE/xg040g-md/patches/pon-userspace-pr21-huawei-combo-olt.patch"
+          git -C feeds/pon_userspace apply "$GITHUB_WORKSPACE/xg040g-md/patches/pon-userspace-pr21-huawei-combo-olt.patch"
+          echo "Applied pon-userspace PR #21 (Huawei Combo OLT compatibility)"
+
+          # 裁剪 host Rust LLVM 后端仅保留 AArch64;X86（大幅缩短首次 Rust 冷编译时间）
+          RUST_MK="feeds/packages/lang/rust/Makefile"
+          python3 - "$RUST_MK" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          txt = p.read_text(encoding="utf-8")
+          old = "\t--set=llvm.download-ci-llvm=false \\\n"
+          add = "\t$(if $(CONFIG_aarch64),'--set=llvm.targets=AArch64;X86' '--set=llvm.experimental-targets=') \\\n"
+          assert txt.count(old) == 1, f"Expected 1 rust download-ci-llvm anchor, found {txt.count(old)}"
+          if "llvm.targets=AArch64;X86" not in txt:
+              p.write_text(txt.replace(old, old + add, 1), encoding="utf-8")
+              print("Trimmed Rust host LLVM targets to AArch64;X86")
+          PY
+
           ./scripts/feeds install -a
 
       - name: 生成配置并校验关键选项
         working-directory: ponwrt
         run: |
+          # 去掉多机型 an7581.config 中的 =m 项，避免单机型打包时覆盖 nokia_xg-040g-md-ubi 的板级依赖
+          grep -v '=m$' configs/an7581.config > /tmp/an7581-nomod.config
           ./scripts/kconfig.pl + + \
-            configs/an7581.config \
+            /tmp/an7581-nomod.config \
             configs/release.config \
             ../xg040g-md/extra.config > .config
+          rm -f /tmp/an7581-nomod.config
           make defconfig
-          # 确认 argon 已移除，bootstrap 与必需插件全部保留
-          grep -q '^CONFIG_PACKAGE_luci-theme-argon=y' .config && { echo "::error::luci-theme-argon 未移除"; exit 1; } || true
+
+          # 确认 argon / upnp / ovpn / mt7915e 未编入
+          for forbid in \
+            CONFIG_PACKAGE_luci-theme-argon \
+            CONFIG_PACKAGE_luci-app-upnp \
+            CONFIG_PACKAGE_miniupnpd-nftables \
+            CONFIG_PACKAGE_kmod-ovpn-backports \
+            CONFIG_PACKAGE_kmod-mt7915e; do
+            grep -qE "^${forbid}=y$" .config && { echo "::error::${forbid} 不应启用"; exit 1; } || true
+          done
+
+          # 严格校验全部板级驱动与插件均为 =y（内置进 rootfs）
           for sym in \
             CONFIG_TARGET_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi \
+            CONFIG_PACKAGE_fitblk \
+            CONFIG_PACKAGE_kmod-gpio-button-hotplug \
+            CONFIG_PACKAGE_kmod-leds-gpio \
+            CONFIG_PACKAGE_kmod-phy-airoha-en8811h \
+            CONFIG_PACKAGE_airoha-en8811h-firmware \
+            CONFIG_PACKAGE_kmod-airoha-en7572 \
+            CONFIG_PACKAGE_kmod-airoha-xpon \
+            CONFIG_PACKAGE_airoha-ponctl \
+            CONFIG_PACKAGE_airoha-pond \
+            CONFIG_PACKAGE_kmod-regulator-userspace-consumer \
+            CONFIG_PACKAGE_kmod-usb3 \
+            CONFIG_PACKAGE_kmod-usb-ledtrig-usbport \
+            CONFIG_PACKAGE_block-mount \
+            CONFIG_PACKAGE_kmod-usb-storage \
+            CONFIG_PACKAGE_kmod-usb-storage-uas \
             CONFIG_PACKAGE_luci-theme-bootstrap \
             CONFIG_PACKAGE_luci-app-pon \
             CONFIG_PACKAGE_luci-i18n-pon-zh-cn \
@@ -138,14 +229,15 @@ jobs:
             CONFIG_PACKAGE_chinadns-ng \
             CONFIG_PACKAGE_tcping \
             CONFIG_PACKAGE_luci-app-wol \
+            CONFIG_PACKAGE_luci-i18n-wol-zh-cn \
             CONFIG_PACKAGE_luci-app-timecontrol \
             CONFIG_PACKAGE_luci-i18n-timecontrol-zh-cn \
-            CONFIG_PACKAGE_zram-swap \
-            CONFIG_PACKAGE_luci-app-watchcat \
             CONFIG_PACKAGE_luci-app-airoha-npu \
             CONFIG_PACKAGE_luci-i18n-airoha-npu-zh-cn \
+            CONFIG_PACKAGE_zram-swap \
+            CONFIG_PACKAGE_luci-app-watchcat \
             CONFIG_LUCI_LANG_zh_Hans; do
-            grep -qE "^${sym}=[ym]$" .config || { echo "::error::${sym} 在 defconfig 后被丢弃"; exit 1; }
+            grep -qE "^${sym}=y$" .config || { echo "::error::${sym} 在 defconfig 后未设为 =y"; exit 1; }
           done
           if grep -q '^CONFIG_CCACHE=y' .config; then
             echo "ccache: enabled"
@@ -153,7 +245,7 @@ jobs:
             echo "::warning::CONFIG_CCACHE is not enabled after defconfig"
           fi
           grep -qE '^CONFIG_SING_BOX_BUILD_(ACME|CLASH_API|GVISOR|TAILSCALE)=y' .config && { echo 'sing-box 精简选项未生效'; exit 1; } || true
-          echo "All required selections survived defconfig"
+          echo "All required selections survived defconfig as =y"
 
       - name: 注入系统调优与安全加固文件
         working-directory: ponwrt
@@ -184,10 +276,56 @@ jobs:
           path: ponwrt/.ccache
           key: ${{ steps.restore-ccache.outputs.cache-primary-key }}
 
-      - name: 收集固件与校验
+      - name: 保存 Go 编译缓存
+        if: ${{ always() && !cancelled() && steps.restore-go.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.restore-go.outputs.cache-primary-key }}
+
+      - name: 收集固件与 manifest 完整性断言
         working-directory: ponwrt/bin/targets/airoha/an7581
         run: |
           ls -la
+          MANIFEST=$(ls *nokia_xg-040g-md-ubi*.manifest | head -n1)
+          [ -s "$MANIFEST" ] || { echo "::error::未找到 manifest 文件"; exit 1; }
+
+          # 发布前强校验：所有核心硬件驱动与功能插件必须进入 rootfs manifest
+          for pkg in \
+            fitblk \
+            kmod-leds-gpio \
+            kmod-phy-airoha-en8811h \
+            airoha-en8811h-firmware \
+            kmod-airoha-en7572 \
+            kmod-airoha-xpon \
+            airoha-ponctl \
+            airoha-pond \
+            kmod-regulator-userspace-consumer \
+            kmod-usb3 \
+            block-mount \
+            kmod-usb-storage \
+            kmod-usb-storage-uas \
+            luci-theme-bootstrap \
+            luci-app-pon \
+            luci-i18n-pon-zh-cn \
+            luci-app-passwall \
+            luci-i18n-passwall-zh-cn \
+            sing-box \
+            chinadns-ng \
+            tcping \
+            luci-app-wol \
+            luci-app-timecontrol \
+            luci-app-airoha-npu \
+            luci-app-watchcat \
+            zram-swap; do
+            grep -qE "^${pkg} - " "$MANIFEST" || { echo "::error::manifest 缺少必需包: ${pkg}"; exit 1; }
+          done
+
+          for forbid in luci-theme-argon luci-app-upnp kmod-mt7915e; do
+            grep -qE "^${forbid} - " "$MANIFEST" && { echo "::error::manifest 不应包含: ${forbid}"; exit 1; } || true
+          done
+          echo "Manifest verification PASSED ($MANIFEST)"
+
           OUT_DIR="$GITHUB_WORKSPACE/release"
           mkdir -p "$OUT_DIR"
           cp -v *nokia_xg-040g-md-ubi* "$OUT_DIR/"

@@ -1,0 +1,5 @@
+#!/bin/sh
+# 避免 AN7581 pon0 开启 GRO 时导致 PPPoE IPv6 偶发停滞
+[ "$ACTION" = "add" ] || [ "$ACTION" = "move" ] || exit 0
+[ "$INTERFACE" = "pon0" ] || exit 0
+command -v ethtool >/dev/null 2>&1 && ethtool -K pon0 gro off 2>/dev/null || true
