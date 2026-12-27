@@ -101,22 +101,16 @@ jobs:
           echo "passwall_packages commit: $PW_PKG"
           echo "passwall_luci commit: $PW_LUCI"
           echo "timecontrol commit: $TC_REV"
+          # immortalwrt/packages 在 3a9f8b5d (2026-12-20) 移除了 lang/rust，
+          # 而 ponwrt c2dec6df 的 include/rust-values.mk 仍依赖 feeds/packages 的 rust/host，
+          # 因此固定 packages feed 到移除前的最后一个提交 54a8cd9f。
           {
             echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
             echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
             echo "src-git timecontrol https://github.com/sirpdboy/luci-app-timecontrol.git^$TC_REV"
-            cat feeds.conf.default
+            sed 's|^src-git packages https://github\.com/immortalwrt/packages\.git$|src-git packages https://github.com/immortalwrt/packages.git^54a8cd9fc5496dc330ee8c080c486e6cb498d229|' feeds.conf.default
           } > feeds.conf
           ./scripts/feeds update -a
-          # immortalwrt/packages 已移除 lang/rust（迁入主仓 tools/rust 与 include/rust-package.mk）
-          if [ ! -f feeds/packages/lang/rust/rust-package.mk ] && [ -f include/rust-package.mk ]; then
-            echo "Migrating pon_userspace Makefiles to include/rust-package.mk"
-            for mk in feeds/pon_userspace/*/Makefile; do
-              [ -f "$mk" ] || continue
-              sed -i 's|\$(TOPDIR)/feeds/packages/lang/rust/rust-package\.mk|$(INCLUDE_DIR)/rust-package.mk|g' "$mk"
-              sed -i '/^PKG_BUILD_DEPENDS:=rust\/host$/d' "$mk"
-            done
-          fi
           ./scripts/feeds install -a
 
       - name: 生成配置并校验关键选项
