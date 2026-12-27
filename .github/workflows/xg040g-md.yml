@@ -108,6 +108,15 @@ jobs:
             cat feeds.conf.default
           } > feeds.conf
           ./scripts/feeds update -a
+          # immortalwrt/packages 已移除 lang/rust（迁入主仓 tools/rust 与 include/rust-package.mk）
+          if [ ! -f feeds/packages/lang/rust/rust-package.mk ] && [ -f include/rust-package.mk ]; then
+            echo "Migrating pon_userspace Makefiles to include/rust-package.mk"
+            for mk in feeds/pon_userspace/*/Makefile; do
+              [ -f "$mk" ] || continue
+              sed -i 's|\$(TOPDIR)/feeds/packages/lang/rust/rust-package\.mk|$(INCLUDE_DIR)/rust-package.mk|g' "$mk"
+              sed -i '/^PKG_BUILD_DEPENDS:=rust\/host$/d' "$mk"
+            done
+          fi
           ./scripts/feeds install -a
 
       - name: 生成配置并校验关键选项
@@ -162,14 +171,14 @@ jobs:
         run: make -j"$(nproc)" || make -j1 V=s
 
       - name: 保存下载缓存
-        if: ${{ !cancelled() && steps.restore-dl.outputs.cache-hit != 'true' }}
+        if: ${{ always() && !cancelled() && steps.restore-dl.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ponwrt/dl
           key: ${{ steps.restore-dl.outputs.cache-primary-key }}
 
       - name: 保存 ccache 编译缓存
-        if: ${{ !cancelled() && steps.restore-ccache.outputs.cache-hit != 'true' }}
+        if: ${{ always() && !cancelled() && steps.restore-ccache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ponwrt/.ccache
