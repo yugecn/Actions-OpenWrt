@@ -1,0 +1,148 @@
+name: Check Upstream Updates
+
+on:
+  schedule:
+    # 每周一 02:00 UTC（北京时间 10:00）
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: check-updates
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check upstream versions and open/update PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          CUR_VER=$(grep -m1 '^  VER:' .github/workflows/mr7350.yml | awk '{print $2}')
+          CUR_PKG=$(grep -m1 '^  PW_PKG_REV:' .github/workflows/mr7350.yml | awk '{print $2}')
+          CUR_LUCI=$(grep -m1 '^  PW_LUCI_REV:' .github/workflows/mr7350.yml | awk '{print $2}')
+
+          echo "Current: VER=$CUR_VER PW_PKG_REV=$CUR_PKG PW_LUCI_REV=$CUR_LUCI"
+
+          # 1. Check latest OpenWrt 25.12.x release
+          NEW_VER=$(curl -fsSL https://downloads.openwrt.org/releases/ \
+            | grep -oE '25\.12\.[0-9]+' \
+            | sort -Vu \
+            | tail -n1 || true)
+          if [ -z "$NEW_VER" ]; then
+            NEW_VER="$CUR_VER"
+            echo "Warning: failed to query OpenWrt releases, keeping $CUR_VER"
+          fi
+
+          # 2. Check openwrt-passwall-packages HEAD
+          NEW_PKG=$(git ls-remote https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git HEAD | awk '{print $1}')
+          if [ -z "$NEW_PKG" ]; then
+            NEW_PKG="$CUR_PKG"
+            echo "Warning: failed to query openwrt-passwall-packages, keeping $CUR_PKG"
+          fi
+
+          # 3. Check yugecn/openwrt-passwall main HEAD (skip doc-only changes)
+          NEW_LUCI=$(git ls-remote https://github.com/yugecn/openwrt-passwall.git refs/heads/main | awk '{print $1}')
+          if [ -z "$NEW_LUCI" ]; then
+            NEW_LUCI="$CUR_LUCI"
+            echo "Warning: failed to query yugecn/openwrt-passwall, keeping $CUR_LUCI"
+          fi
+
+          LUCI_CHANGED=0
+          if [ "$NEW_LUCI" != "$CUR_LUCI" ]; then
+            CODE_FILES=$(curl -fsSL \
+              "https://api.github.com/repos/yugecn/openwrt-passwall/compare/${CUR_LUCI}...${NEW_LUCI}" \
+              | jq -r '[.files[]?.filename | select(startswith("luci-app-passwall/"))] | length' || echo "1")
+            if [ "${CODE_FILES:-0}" -gt 0 ]; then
+              LUCI_CHANGED=1
+            else
+              echo "yugecn/openwrt-passwall changed only outside luci-app-passwall/, skipping PW_LUCI_REV bump"
+              NEW_LUCI="$CUR_LUCI"
+            fi
+          fi
+
+          VER_CHANGED=0
+          PKG_CHANGED=0
+          [ "$NEW_VER" != "$CUR_VER" ] && VER_CHANGED=1
+          [ "$NEW_PKG" != "$CUR_PKG" ] && PKG_CHANGED=1
+
+          echo "Latest:  VER=$NEW_VER (changed=$VER_CHANGED) PW_PKG_REV=$NEW_PKG (changed=$PKG_CHANGED) PW_LUCI_REV=$NEW_LUCI (changed=$LUCI_CHANGED)"
+
+          if [ "$VER_CHANGED" = "0" ] && [ "$PKG_CHANGED" = "0" ] && [ "$LUCI_CHANGED" = "0" ]; then
+            echo "No updates found. Exiting."
+            exit 0
+          fi
+
+          # Build PR body summary
+          BODY="自动检测到以下上游更新，合入此 PR 后将自动触发 MR7350 与 CR660x 构建：\n\n"
+          SUMMARY_PARTS=()
+
+          if [ "$VER_CHANGED" = "1" ]; then
+            SUMMARY_PARTS+=("OpenWrt $NEW_VER")
+            BODY+="### OpenWrt\n- \`${CUR_VER}\` → \`${NEW_VER}\`\n\n"
+          fi
+
+          if [ "$PKG_CHANGED" = "1" ]; then
+            SUMMARY_PARTS+=("passwall-packages ${NEW_PKG:0:8}")
+            PKG_LOG=$(curl -fsSL \
+              "https://api.github.com/repos/Openwrt-Passwall/openwrt-passwall-packages/compare/${CUR_PKG}...${NEW_PKG}" \
+              | jq -r '.commits[]? | "- `\(.sha[0:8])` \(.commit.message | split("\n")[0])"' | head -n 30 || true)
+            BODY+="### openwrt-passwall-packages\n- \`${CUR_PKG:0:8}\` → \`${NEW_PKG:0:8}\`\n${PKG_LOG}\n\n"
+          fi
+
+          if [ "$LUCI_CHANGED" = "1" ]; then
+            SUMMARY_PARTS+=("openwrt-passwall ${NEW_LUCI:0:8}")
+            LUCI_LOG=$(curl -fsSL \
+              "https://api.github.com/repos/yugecn/openwrt-passwall/compare/${CUR_LUCI}...${NEW_LUCI}" \
+              | jq -r '.commits[]? | "- `\(.sha[0:8])` \(.commit.message | split("\n")[0])"' | head -n 30 || true)
+            BODY+="### yugecn/openwrt-passwall\n- \`${CUR_LUCI:0:8}\` → \`${NEW_LUCI:0:8}\`\n${LUCI_LOG}\n\n"
+          fi
+
+          # Join title parts
+          TITLE="chore: update $(printf '%s, ' "${SUMMARY_PARTS[@]}" | sed 's/, $//')"
+
+          # Update branch auto/update-pins
+          BRANCH="auto/update-pins"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH" origin/master
+
+          for wf in .github/workflows/mr7350.yml .github/workflows/cr660x.yml; do
+            [ "$VER_CHANGED" = "1" ]  && sed -i "s/^  VER: .*/  VER: ${NEW_VER}/" "$wf"
+            [ "$PKG_CHANGED" = "1" ]  && sed -i "s/^  PW_PKG_REV: .*/  PW_PKG_REV: ${NEW_PKG}/" "$wf"
+            [ "$LUCI_CHANGED" = "1" ] && sed -i "s/^  PW_LUCI_REV: .*/  PW_LUCI_REV: ${NEW_LUCI}/" "$wf"
+          done
+
+          git add .github/workflows/mr7350.yml .github/workflows/cr660x.yml
+          if git diff --cached --quiet; then
+            echo "No effective file diff. Exiting."
+            exit 0
+          fi
+
+          git commit -m "$TITLE"
+          git push --force origin "$BRANCH"
+
+          BODY_FILE=$(mktemp)
+          printf '%b' "$BODY" > "$BODY_FILE"
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body-file "$BODY_FILE"
+            echo "Updated existing PR #$EXISTING_PR"
+          else
+            gh pr create --base master --head "$BRANCH" --title "$TITLE" --body-file "$BODY_FILE"
+            echo "Created new PR"
+          fi
+          rm -f "$BODY_FILE"
