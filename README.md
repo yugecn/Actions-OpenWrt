@@ -13,7 +13,7 @@
 ## 核心特性
 
 - **原生稳定底包**：MR7350 / CR660x 完全采用 OpenWrt 25.12.7 官方内核与开源无线驱动（`ath11k` / `mt7915e`）；XG-040G-MD 基于 `pbs05/ponwrt`（Linux 6.18 LTS + Airoha AN7581 xPON 驱动，仅保留 `bootstrap` 主题），针对移动宽带与 AN7581 合入交换机 `port@6` `asym-pause`（`#159`）、华为 Combo OLT（`#21`）与 `pon0 gro off`。
-- **PassWall（sing-box 内核 + nftables）**：使用自维护分支 [`yugecn/openwrt-passwall`](https://github.com/yugecn/openwrt-passwall) 与 `openwrt-passwall-packages`（固定 commit SHA 构建，`sing-box` 精简仅保留 `utls`/`quic`/`wireguard`），同时提供独立 `.apk` 更新包发布。
+- **PassWall（sing-box 内核 + nftables）**：使用自维护分支 [`yugecn/openwrt-passwall`](https://github.com/yugecn/openwrt-passwall) 与 `openwrt-passwall-packages`（固定 commit SHA 构建；MR7350 / CR660x 精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard`，XG-040G-MD 使用原版完整 `sing-box` 不精简），同时提供独立 `.apk` 更新包发布。
 - **实用插件与监控**：
   - MR7350 / CR660x 内置 `adblock-fast`（默认关闭，自带 anti-AD 列表，与 PassWall 关闭 DNS 重定向后共存）、`luci-app-statistics`（官方源 `collectd`）、`watchcat` 两层断网自愈；
   - XG-040G-MD 内置 `luci-app-pon`、`luci-app-adblock-fast`（默认关闭，自带 `anti-AD` 官方源）、`luci-app-wol`、`luci-app-airoha-npu`（NPU/PPE 硬件卸载看板）与 `watchcat`（默认禁用自启防桥接/配网误重启）。

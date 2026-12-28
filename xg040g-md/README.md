@@ -19,7 +19,7 @@
 - **PON 核心**：`kmod-airoha-xpon`、`kmod-airoha-en7572`、`airoha-pond`、`airoha-ponctl`、`luci-app-pon` + 中文包。
 - **板级硬件驱动**：`kmod-phy-airoha-en8811h` + `airoha-en8811h-firmware`（2.5G `lan1`）、`kmod-regulator-userspace-consumer`（防止开机 ~34s USB 断电）、`kmod-usb3`、`block-mount`、`kmod-usb-storage*`、`kmod-fs-{ext4,vfat,exfat}`、`fitblk`、`kmod-leds-gpio`。
 - **预装插件（全带中文包）**：
-  - **`luci-app-passwall`**（`yugecn/openwrt-passwall` + 精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard` + `chinadns-ng` + `tcping`，默认 `dns_redirect=0`、经 `/usr/bin/sing-box-mem` 启动默认 `GOMEMLIMIT=64MiB`）
+  - **`luci-app-passwall`**（`yugecn/openwrt-passwall` + 原版完整 `sing-box` 不精简 + `chinadns-ng` + `tcping`，默认 `dns_redirect=0`、经 `/usr/bin/sing-box-mem` 启动默认 `GOMEMLIMIT=64MiB`）
   - **`luci-app-adblock-fast`**（默认关闭，自带 `anti-AD` 官方源 `https://anti-ad.net/domains.txt`、关闭强制 DNS 劫持与 PassWall 共存、开启压缩缓存与 30s 下载超时、内置开机 755 目录权限脚本及 `gawk`/`grep`/`sed`/`coreutils-sort`）
   - **`luci-app-wol`**（网络唤醒）
   - **`luci-app-airoha-npu`**（`Enceka/luci-app-airoha-npu`，零后台轮询的 NPU / CPU / Frame Engine / PPE 硬件卸载状态看板与安全 PLL 超频）
