@@ -1,0 +1,220 @@
+From 2c9dada848db5cc61c7499815be99f6f585097d1 Mon Sep 17 00:00:00 2001
+From: jzhou404 <jzhou404@gmail.com>
+Date: Sat, 17 Oct 2026 13:13:05 +0800
+Subject: [PATCH] airoha-pon-frontends: en7572: run every mode from the
+ calibrated BOB profile
+
+Symptom, on a Nokia XG-040G-MD (AN7581, epon-10g-1g upstream, registered and
+carrying PPPoE traffic):
+
+  # ponctl status
+  [frontend]
+  calibration: missing
+  rx_power_dbm: -20.09
+  temperature_celsius: 43.23
+  tx_bias_ma: 107.07
+  tx_power_dbm: -40.00
+  voltage_volts: 3.24
+
+-40.00 dBm is not a rounding artefact. convert_optics() in airoha-ponctl maps
+the SFF word to 10*log10(x)-40, so 0x0000/0x0001 - 0.1 uW, the bottom of the
+scale - is what the MD32 really reports. Reading the DDMI window over I2C:
+
+  0x60 temp 0x2d3c     0x62 vcc 0x7ebb
+  0x64 bias 0xd11d (107.07 mA)          0x66 tx 0x0001
+  0x68 rx   0x0060 (-20.2 dBm)
+
+The board stores one 512-byte BOB in its "bosa" volume: an A0 page followed by
+an A2 page. On this unit - and on two other XG-040G dumps (one MD, one MF) -
+only the A2 page carries calibration; the A0 page is 0xff apart from the
+ECONET/EN7572 identity strings. The 10G EPON modes select A0
+(en7572_bob_base()), so prepare() reads all-ones and truncates them to each
+register width:
+
+  0x0210 DCL_CTRL_2      = 0x0fff1fff  IMOD_CAL 0x0fff, IAV_CAL 0x1fff
+  0x0124 APC_ANA_VMON_SEL= 0x0002ff00  APC_CAL 0xff
+  0x0128 IMPD_SINK       = 0x0fffff00  ERC_DAC/ERC_CDAC all ones
+  0x0130 RESERVE_TIA     = 0x001b3f01
+  0x013c REP_PH_CAP_SEL  = 0x0007027b
+
+IAV_CAL is the bias code; writing 0x1fff means "drive the laser as hard as
+the code allows". That is where the 107 mA comes from, and the DDMI tx word
+never leaves 0x0001.
+
+The same A2 page carries the DDMI snapshot the module recorded at the factory.
+It is the only calibration reference on the board (no page-layout datasheet
+was available, so the interpretation is inferred from the stored data, but it
+is consistent across units):
+
+  this unit, live    temp 34.5 C  bias 12.6 mA  tx 0x5b9b (+3.70 dBm)
+  stock dump, MD     temp 26.1 C  bias 10.4 mA  tx 0x59ec (+3.62 dBm)
+  stock dump, MF     temp 44.5 C  bias 13.8 mA  tx 0x5e82 (+3.83 dBm)
+
+Change: when the slot a mode selects is empty and the other one is
+calibrated, run from the calibrated one. Boards with both slots valid, or with
+neither, take exactly the same path as before, and the erased-code fallback
+stays for boards with no calibration at all. The 4-byte TX DDMI copy from A2
+into A0 goes away with it: once the whole table is replaced it is dead code,
+and its "copied 4 bytes from A2" warning suggests the problem is already
+handled.
+
+Hardware verification. One board only - Nokia XG-040G-MD, AN7581,
+epon-10g-1g - in two steps:
+
+  1. Without touching the driver first: replay prepare()'s write sequence over
+     I2C with the A2 values (BEN closed for <100 ms, same commit pulse on
+     rg_loop_en). The analog registers move to 0x08220578, 0x0002d600,
+     0x0740f600, 0x001b2300, 0x0003021b; bias drops from 107 mA to 6..25 mA
+     and the DDMI tx word from 0x0001 to 0x5b7c..0x5bc6 (+3.70..+3.72 dBm).
+     EPON stayed registered and PPPoE stayed up throughout.
+
+  2. Then with this patch as the only change to the module: rebuilt
+     airoha-en7572.ko, installed it in /lib/modules, rebooted. After the boot
+     path: dmesg "BOB A0 profile is erased; every mode runs from the
+     calibrated A2 profile", ponctl reports calibration: ready,
+     tx_power_dbm 3.70, tx_bias_ma 16.61 at 44.2 C, rx_power_dbm -20.13, and
+     the analog registers are 0x08220578 / 0x0002d600 again. The bias is
+     higher than in the 34.5 C factory snapshot because the module runs 10 C
+     hotter, which is the expected direction for a constant-power loop.
+
+What is NOT verified, and should be read as the limits of this change:
+
+  - Any other EN7572 board. Gemtek XG2010G, H3C HM2004-DU, ZNXT
+    ZN504XG-D/ZN515XG-D and UnionMan UNG00A were not tested, and their stock
+    dumps do not settle the question either: the ZNXT factory area is
+    encrypted as stored, the UNG00A area at the documented offset is 0xff. If
+    a board ships both pages calibrated this patch is a no-op for it; if it
+    ships one, it has the same defect. Covering both is why the rule is
+    symmetric instead of A2-only - if that is too broad, dropping the second
+    condition narrows it to the direction that was actually measured.
+
+  - The mirror case (A2 empty, A0 valid) has no hardware behind it at all.
+
+  - GPON, XG-PON and XGS-PON modes on this board: only epon-10g-1g was run.
+
+  - The absolute optical output. The +3.7 dBm is the module's own DDMI in
+    agreement with its factory snapshot; no external power meter was used.
+
+  - The stock firmware on this line was reported to show -4..-6 dBm. That
+    could not be reproduced afterwards; the likely explanation is a vendor
+    power-level setting (the stock cgi exposes
+    X_CT-COM_GponInterfaceConfig.TXPower), not this register, but that is
+    unverified and out of scope here.
+
+How to check another board after updating:
+
+  ponctl status | sed -n '/frontend/,/^$/p'
+      # calibration: ready, a sane tx_power_dbm, bias of a few..20 mA
+  dmesg | grep 'BOB .*profile'
+      # which profile each mode runs; boards with both pages calibrated say
+      # nothing and keep the old behaviour
+---
+ airoha-pon-frontends/src/airoha-en7572.c | 63 ++++++++++++++----------
+ 1 file changed, 37 insertions(+), 26 deletions(-)
+
+diff --git a/airoha-pon-frontends/src/airoha-en7572.c b/airoha-pon-frontends/src/airoha-en7572.c
+index 5ed5a99..97a1022 100644
+--- a/airoha-pon-frontends/src/airoha-en7572.c
++++ b/airoha-pon-frontends/src/airoha-en7572.c
+@@ -153,23 +153,6 @@ static bool en7572_bob_table_valid(const u8 *table)
+ 	return has_nonzero && has_non_ff;
+ }
+ 
+-static void en7572_apply_tx_ddmi_fallback(struct device *dev, struct en7572 *en)
+-{
+-	u8 *a0 = en->bob + EN7572_BOB_A0_BASE;
+-	const u8 *a2 = en->bob + EN7572_BOB_A2_BASE;
+-	u32 a0_tssi = get_unaligned_le32(a0 + EN7572_BOB_TSSI_CAL_1);
+-	u32 a2_tssi = get_unaligned_le32(a2 + EN7572_BOB_TSSI_CAL_1);
+-
+-	/* Keep both wavelength profiles on the same TX DDMI code when A0 is empty. */
+-	if (a0_tssi != U32_MAX)
+-		return;
+-
+-	memcpy(a0 + EN7572_BOB_TSSI_CAL_1, a2 + EN7572_BOB_TSSI_CAL_1,
+-	       sizeof(a0_tssi));
+-	dev_warn(dev, "BOB A0 TX DDMI is erased; copied 4 bytes from A2%s\n",
+-	         a2_tssi == U32_MAX ? " (A2 source is also erased)" : "");
+-}
+-
+ /* EN7572 reads use a big-endian 16-bit subaddress and repeated start. */
+ static int en7572_read(struct i2c_client *client, u16 reg, void *data,
+                        size_t len)
+@@ -408,16 +391,18 @@ static int en7572_load_bob(struct device *dev, struct en7572 *en)
+ 	en->bob_a0_valid = en7572_bob_table_valid(en->bob);
+ 	en->bob_a2_valid = en7572_bob_table_valid(en->bob + EN7572_BOB_A2_BASE);
+ 
+-	if (!en->bob_a0_valid)
++	if (!en->bob_a0_valid && !en->bob_a2_valid)
+ 		dev_warn(
+ 			dev,
+-			"BOB A0 calibration area is empty; XE/XES will use erased/default register codes\n");
+-	if (!en->bob_a2_valid)
++			"no BOB profile is calibrated; every mode runs with erased/default register codes\n");
++	else if (!en->bob_a0_valid)
+ 		dev_warn(
+ 			dev,
+-			"BOB A2 calibration area is empty; XG/XGS will use erased/default register codes\n");
+-
+-	en7572_apply_tx_ddmi_fallback(dev, en);
++			"BOB A0 profile is erased; every mode runs from the calibrated A2 profile\n");
++	else if (!en->bob_a2_valid)
++		dev_warn(
++			dev,
++			"BOB A2 profile is erased; every mode runs from the calibrated A0 profile\n");
+ 
+ 	dev_info(dev, "BOB %s: A0=%s A2=%s\n",
+ 	         loaded ? "loaded from NVMEM" : "using erased fallback",
+@@ -602,6 +587,32 @@ static int en7572_bob_base(enum airoha_pon_frontend_mode mode)
+ 	}
+ }
+ 
++/*
++ * Boards ship one calibrated profile, not two.
++ *
++ * The Nokia XG-040G-MD keeps the calibrated table in the A2 slot and leaves the
++ * A0 slot erased, but the 10G EPON modes select A0. Truncating the erased
++ * bytes to each register field yields all-ones analog codes: prepare() writes
++ * IAV_CAL=0x1fff and friends, the laser then runs far from its calibration
++ * (measured 107 mA bias instead of ~6 mA) and the MD32 reports a TX power word
++ * of 0x0001 (0.1 uW, -40.00 dBm) instead of the ~+3.7 dBm the module recorded
++ * in that same A2 table at the factory. A profile the board never calibrated
++ * cannot be run: prefer the slot that was calibrated, and keep the erased-code
++ * fallback only for boards with no calibration at all.
++ */
++static int en7572_calibrated_base(const struct en7572 *en,
++                                  enum airoha_pon_frontend_mode mode)
++{
++	int base = en7572_bob_base(mode);
++
++	if (base == EN7572_BOB_A0_BASE && !en->bob_a0_valid && en->bob_a2_valid)
++		return EN7572_BOB_A2_BASE;
++	if (base == EN7572_BOB_A2_BASE && !en->bob_a2_valid && en->bob_a0_valid)
++		return EN7572_BOB_A0_BASE;
++
++	return base;
++}
++
+ static const char *en7572_mode_name(enum airoha_pon_frontend_mode mode)
+ {
+ 	switch (mode) {
+@@ -633,7 +644,7 @@ static int en7572_prepare(struct airoha_pon_frontend *frontend,
+ 	u32 tia;
+ 	int ret;
+ 
+-	base = en7572_bob_base(mode);
++	base = en7572_calibrated_base(en, mode);
+ 	if (base < 0)
+ 		return base;
+ 
+@@ -793,8 +804,8 @@ en7572_get_diagnostics(struct airoha_pon_frontend *frontend,
+ 		                     AIROHA_PON_FRONTEND_DIAG_TX_POWER |
+ 		                     AIROHA_PON_FRONTEND_DIAG_RX_POWER;
+ 		diagnostics->tx_gate_enabled = en->tx_gate_enabled;
+-		bob_base = en->prepared ? en7572_bob_base(en->prepared_mode) :
+-		                          -EINVAL;
++		bob_base = en->prepared ?
++			en7572_calibrated_base(en, en->prepared_mode) : -EINVAL;
+ 		if ((bob_base == EN7572_BOB_A0_BASE && en->bob_a0_valid) ||
+ 		    (bob_base == EN7572_BOB_A2_BASE && en->bob_a2_valid) ||
+ 		    (bob_base < 0 && en->bob_a0_valid && en->bob_a2_valid))

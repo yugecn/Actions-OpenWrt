@@ -9,7 +9,7 @@
 
 ## 构建方式与 CI 优化
 
-- 固定 `pbs05/ponwrt`、`pbs05/openwrt-pon-userspace`、`immortalwrt/packages`（固定在移除 `lang/rust` 前的 `54a8cd9f`）、`yugecn/openwrt-passwall`、`openwrt-passwall-packages` 与 `Enceka/luci-app-airoha-npu` 的 commit SHA 构建，可复现。
+- 固定 `pbs05/ponwrt`、`pbs05/openwrt-pon-drivers`、`pbs05/openwrt-pon-userspace`、`immortalwrt/packages`（固定在移除 `lang/rust` 前的 `54a8cd9f`）、`yugecn/openwrt-passwall`、`openwrt-passwall-packages` 与 `Enceka/luci-app-airoha-npu` 的 commit SHA 构建，可复现。
 - 仅编译单机型 `nokia_xg-040g-md-ubi`，并在合并配置前移除多机型 `an7581.config` 中的 `=m` 项、在 `extra.config` 中显式启用全部板级驱动为 `=y`；发布前对 `.config` 与最终 `*.manifest` 做双重强校验，防止核心硬件驱动漏编。
 - 拆分缓存 `ponwrt/dl`、`ponwrt/.ccache` 与 `~/.cache/go-build`，并裁剪 host Rust LLVM 后端仅保留 `AArch64;X86` 以大幅缩短冷编译耗时。
 
@@ -25,15 +25,17 @@
   - **`luci-app-airoha-npu`**（`Enceka/luci-app-airoha-npu`，零后台轮询的 NPU / CPU / Frame Engine / PPE 硬件卸载状态看板与安全 PLL 超频）
   - **`luci-app-watchcat`**（预配两层断网自愈：10m 重启 WAN、6h 重启路由，国内 DNS IPv4 探测；**默认关闭开机自启**，避免首次配网或桥接模式误重启）
   - **`zram-swap`**（192MB 兜底）
-- **已精简移除**：`luci-theme-argon`、`luci-app-upnp` / `miniupnpd-nftables`、`kmod-ovpn-backports` 及无线驱动。
+- **已精简移除**：`luci-theme-argon`、`luci-app-upnp` / `miniupnpd-nftables`、`kmod-ovpn-backports`、`kmod-crypto-hw-eip93` 及无线驱动。
 
-## 针对移动宽带与 AN7581 的稳定性修补
+## 针对移动宽带与 AN7581 的稳定性与性能修补
 
 | 问题 | 来源 | 本固件处理 |
 |---|---|---|
 | 百兆口跑满突发流量拖卡 2.5G 口（`lan1` 丢包） | `pbs05/ponwrt#159`（移动 XG-PON + XG-040G-MD 实测） | 修改 `an7581.dtsi` 交换机 `port@6` `pause` → `asym-pause`（关闭 TX 流控） |
 | 华为 Combo PON OLT O5 后被踢下线 | `pbs05/openwrt-pon-userspace#21` | 本地固化合入 PR #21（ME 332 双向认证 / ANI-G Test / PM MEs / ONU-G Reboot） |
-| PPPoE IPv6 偶发停滞 | 社区实测 | 新增热插拔脚本 `40-xg040g-md-pon-gro`，`pon0` 就绪自动关闭 GRO |
+| XG-040G-MD 空 A0 校准区切 10G-EPON 激光过驱 | `pbs05/openwrt-pon-drivers#7`（XG-040G-MD 实测） | 本地固化合入 PR #7，单槽校准板跨模式自动借用已校准 A2 槽位 |
+| AN7581 无硬件 AES-CE 指令，默认纯 `aes-generic` 软算偏慢 | 芯片架构与社区实测 | 内核启用 `CRYPTO_AES_ARM64` / `BS` / `NEON_BLK`（NEON 位切片加速），显式禁用 `eip93` 防 DMA 优先级倒挂 |
+| PPPoE IPv6 偶发停滞 | 社区实测 | 新增开机脚本 `pon0-gro-off` 与热插拔 `40-xg040g-md-pon-gro`，自动关闭 `pon0` GRO |
 | 首次配网或桥接模式下 `watchcat` 误重启 | 光猫实际场景 | `98-watchcat-wan` 预配规则但默认 `disable`，拨号稳定后再按需开启 |
 | 闪存磨损与低内存保护 | 参考 MR7350 | `memlog` 每 10 分钟写 `/tmp/mem.log`；`zram` 192MB、`vm.swappiness=80`、`conntrack` 3600s、`sing-box-mem` 64MiB |
 
@@ -58,5 +60,5 @@
 
 ## 更新记录
 
-- 2026-12-28：新增开机脚本 `pon0-gro-off` 确保重启后自动关闭 `pon0` GRO；移除 `luci-app-timecontrol`（改用原生 `fw4` 防火墙通信规则）；加入 MR7350 同款 `luci-app-adblock-fast` 去广告预配置（默认关闭，自带 `anti-AD` 官方源 `https://anti-ad.net/domains.txt`、压缩缓存、30s 下载超时与开机 755 目录权限脚本）。
+- 2026-12-28：新增开机脚本 `pon0-gro-off` 确保重启后自动关闭 `pon0` GRO；移除 `luci-app-timecontrol`（改用原生 `fw4` 防火墙通信规则）；加入 MR7350 同款 `luci-app-adblock-fast` 去广告预配置（默认关闭，自带 `anti-AD` 官方源 `https://anti-ad.net/domains.txt`、压缩缓存、30s 下载超时与开机 755 目录权限脚本）；`sing-box` 改为原版完整构建不精简；合入 `openwrt-pon-drivers#7`（EN7572 空 A0 校准区保护）与 Linux 6.18 ARM64 NEON 位切片 AES 加速（并禁用 `eip93`）；同步 PassWall `r417` 与 `openwrt-passwall-packages`。
 - 2026-12-27：新增 **Nokia XG-040G-MD (UBI)** 构建配置与工作流；修复单机型配置漏编板级驱动问题并加入 `.config (=y)` + `manifest` 双重断言；加入 `Enceka/luci-app-airoha-npu`、`sirpdboy/luci-app-timecontrol`、`luci-app-wol`、PassWall（`r416`）；合入 `#159` 交换机 `port@6` `asym-pause`、`pon-userspace#21` 华为 Combo OLT 补丁与 `pon0 gro off`；移植 MR7350 通用调优与安全加固；优化 Rust LLVM 裁剪与 Go 缓存。

@@ -36,6 +36,7 @@ jobs:
           CUR_XG_LUCI=$(grep -m1 '^  PW_LUCI_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
           CUR_NPU=$(grep -m1 '^  AIROHA_NPU_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
           CUR_PONWRT=$(grep -m1 '^  PONWRT_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
+          CUR_PON_DRV=$(grep -m1 '^  PON_DRIVERS_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
           CUR_PON_US=$(grep -m1 '^  PON_USERSPACE_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
 
           echo "Current: VER=$CUR_VER PW_PKG_REV=$CUR_PKG PW_LUCI_REV=$CUR_LUCI AIROHA_NPU_REV=$CUR_NPU"
@@ -91,8 +92,9 @@ jobs:
             echo "Warning: failed to query Enceka/luci-app-airoha-npu, keeping $CUR_NPU"
           fi
 
-          # 5. Informational check for pbs05/ponwrt & openwrt-pon-userspace (不自动改 SHA，避免本地补丁与 Rust 固定冲突)
+          # 5. Informational check for pbs05/ponwrt, openwrt-pon-drivers & openwrt-pon-userspace (不自动改 SHA，避免本地补丁与 Rust 固定冲突)
           NEW_PONWRT=$(git ls-remote https://github.com/pbs05/ponwrt.git HEAD | awk '{print $1}' || true)
+          NEW_PON_DRV=$(git ls-remote https://github.com/pbs05/openwrt-pon-drivers.git HEAD | awk '{print $1}' || true)
           NEW_PON_US=$(git ls-remote https://github.com/pbs05/openwrt-pon-userspace.git HEAD | awk '{print $1}' || true)
 
           VER_CHANGED=0
@@ -148,6 +150,9 @@ jobs:
           PON_NOTES=""
           if [ -n "$NEW_PONWRT" ] && [ "$NEW_PONWRT" != "$CUR_PONWRT" ]; then
             PON_NOTES+="- \`pbs05/ponwrt\`: \`${CUR_PONWRT:0:8}\` → \`${NEW_PONWRT:0:8}\`（含本地 DTS / Rust 补丁，需人工核对后手动升级）\n"
+          fi
+          if [ -n "$NEW_PON_DRV" ] && [ "$NEW_PON_DRV" != "$CUR_PON_DRV" ]; then
+            PON_NOTES+="- \`pbs05/openwrt-pon-drivers\`: \`${CUR_PON_DRV:0:8}\` → \`${NEW_PON_DRV:0:8}\`（含本地 PR #7 补丁，需人工核对后手动升级）\n"
           fi
           if [ -n "$NEW_PON_US" ] && [ "$NEW_PON_US" != "$CUR_PON_US" ]; then
             PON_NOTES+="- \`pbs05/openwrt-pon-userspace\`: \`${CUR_PON_US:0:8}\` → \`${NEW_PON_US:0:8}\`（含本地 PR #21 补丁，需人工核对后手动升级）\n"

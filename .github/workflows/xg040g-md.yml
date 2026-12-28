@@ -30,6 +30,7 @@ permissions:
 env:
   TARGET_NAME: nokia_xg-040g-md-ubi
   PONWRT_REV: c2dec6dfb81255ba739eec13f186573318316fb8
+  PON_DRIVERS_REV: bea1486fc63c4ad4c381fb179848b64b1a64e04b
   PON_USERSPACE_REV: c5c145a5dd551d78ae6384627b3257d3809ffdff
   IMMORTAL_PKGS_REV: 54a8cd9fc5496dc330ee8c080c486e6cb498d229
   PW_PKG_REV: d7933a0dec4007e09f1f0db4e902c3088c889ed7
@@ -73,7 +74,7 @@ jobs:
           git clone --filter=blob:none --no-checkout https://github.com/pbs05/ponwrt.git ponwrt
           git -C ponwrt checkout "$PONWRT"
 
-      - name: 修补 AN7581 DTS 交换机 port@6 TX 流控（#159）
+      - name: 修补 AN7581 DTS 交换机流控（#159）与内核 ARM64 NEON 加密加速
         working-directory: ponwrt
         run: |
           python3 - target/linux/airoha/dts/an7581.dtsi <<'PY'
@@ -97,6 +98,27 @@ jobs:
           assert txt.count(old) == 1, f"Expected 1 port@6 fixed-link match, found {txt.count(old)}"
           p.write_text(txt.replace(old, new, 1), encoding="utf-8")
           print("Patched an7581.dtsi port@6: pause -> asym-pause (#159)")
+          PY
+
+          # AN7581 无 ARMv8 硬件 AES-CE 指令，在内核开启 NEON 位切片 AES 加速替代纯 aes-generic
+          python3 - target/linux/airoha/an7581/config-6.18 <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          lines = [l for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+          want = [
+              "CONFIG_CRYPTO_AES=y",
+              "CONFIG_CRYPTO_AES_ARM64=y",
+              "CONFIG_CRYPTO_AES_ARM64_BS=y",
+              "CONFIG_CRYPTO_AES_ARM64_NEON_BLK=y",
+              "CONFIG_CRYPTO_SIMD=y",
+              "CONFIG_WATCHDOG_SYSFS=y",
+          ]
+          want_keys = {w.split("=", 1)[0] for w in want}
+          filtered = [l for l in lines if not any(l.startswith(f"{k}=") or l == f"# {k} is not set" for k in want_keys)]
+          merged = sorted(set(filtered + want))
+          p.write_text("\n".join(merged) + "\n", encoding="utf-8")
+          print("Enabled ARM64 NEON AES & WATCHDOG_SYSFS in target/linux/airoha/an7581/config-6.18")
           PY
 
       # 拆分缓存：dl、.ccache、go-build 独立保存
@@ -128,26 +150,29 @@ jobs:
           restore-keys: |
             xg040g-md-go-
 
-      - name: 更新并安装 feeds（含 PassWall、airoha-npu 及移动 OLT 补丁）
+      - name: 更新并安装 feeds（含 PassWall、airoha-npu 及 PON 驱动/OLT 补丁）
         working-directory: ponwrt
         env:
           PW_PKG: ${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
           PW_LUCI: ${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
           NPU_REV: ${{ env.AIROHA_NPU_REV }}
+          PON_DRV_REV: ${{ env.PON_DRIVERS_REV }}
           PON_US_REV: ${{ env.PON_USERSPACE_REV }}
           PKGS_REV: ${{ env.IMMORTAL_PKGS_REV }}
         run: |
           echo "passwall_packages commit: $PW_PKG"
           echo "passwall_luci commit: $PW_LUCI"
           echo "airoha_npu commit: $NPU_REV"
+          echo "pon_drivers commit: $PON_DRV_REV"
           echo "pon_userspace commit: $PON_US_REV"
           # immortalwrt/packages 在 3a9f8b5d (2026-12-20) 移除了 lang/rust，
-          # 固定到 54a8cd9f 以匹配 ponwrt c2dec6df；固定 pon_userspace 以精确合入 PR #21。
+          # 固定到 54a8cd9f 以匹配 ponwrt c2dec6df；固定 pon_drivers / pon_userspace 以精确合入 PR #7 / #21。
           {
             echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
             echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
             sed \
               -e "s|^src-git packages https://github\.com/immortalwrt/packages\.git\$|src-git packages https://github.com/immortalwrt/packages.git^$PKGS_REV|" \
+              -e "s|^src-git pon_drivers https://github\.com/pbs05/openwrt-pon-drivers\.git\$|src-git pon_drivers https://github.com/pbs05/openwrt-pon-drivers.git^$PON_DRV_REV|" \
               -e "s|^src-git pon_userspace https://github\.com/pbs05/openwrt-pon-userspace\.git\$|src-git pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git^$PON_US_REV|" \
               feeds.conf.default
           } > feeds.conf
@@ -156,6 +181,11 @@ jobs:
           git clone --filter=blob:none --no-checkout https://github.com/Enceka/luci-app-airoha-npu.git package/luci-app-airoha-npu
           git -C package/luci-app-airoha-npu checkout "$NPU_REV"
           ./scripts/feeds update -a
+
+          # 合入 EN7572 空 A0 校准区保护补丁（pbs05/openwrt-pon-drivers#7：单槽校准板跨模式借用已校准 A2 槽位防激光过驱）
+          git -C feeds/pon_drivers apply --check "$GITHUB_WORKSPACE/xg040g-md/patches/pon-drivers-pr7-en7572-calibrated-bob.patch"
+          git -C feeds/pon_drivers apply "$GITHUB_WORKSPACE/xg040g-md/patches/pon-drivers-pr7-en7572-calibrated-bob.patch"
+          echo "Applied pon-drivers PR #7 (EN7572 calibrated BOB fallback)"
 
           # 合入华为 Combo PON OLT 兼容补丁（pbs05/openwrt-pon-userspace#21：ME 332 / ANI-G Test / PM MEs / ONU-G Reboot）
           git -C feeds/pon_userspace apply --check "$GITHUB_WORKSPACE/xg040g-md/patches/pon-userspace-pr21-huawei-combo-olt.patch"
@@ -191,12 +221,13 @@ jobs:
           rm -f /tmp/an7581-nomod.config
           make defconfig
 
-          # 确认 argon / upnp / ovpn / mt7915e 未编入
+          # 确认 argon / upnp / ovpn / mt7915e / eip93 未编入
           for forbid in \
             CONFIG_PACKAGE_luci-theme-argon \
             CONFIG_PACKAGE_luci-app-upnp \
             CONFIG_PACKAGE_miniupnpd-nftables \
             CONFIG_PACKAGE_kmod-ovpn-backports \
+            CONFIG_PACKAGE_kmod-crypto-hw-eip93 \
             CONFIG_PACKAGE_kmod-mt7915e; do
             grep -qE "^${forbid}=y$" .config && { echo "::error::${forbid} 不应启用"; exit 1; } || true
           done
