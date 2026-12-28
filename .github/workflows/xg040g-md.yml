@@ -229,6 +229,8 @@ jobs:
             CONFIG_PACKAGE_tcping \
             CONFIG_PACKAGE_luci-app-wol \
             CONFIG_PACKAGE_luci-i18n-wol-zh-cn \
+            CONFIG_PACKAGE_luci-app-adblock-fast \
+            CONFIG_PACKAGE_luci-i18n-adblock-fast-zh-cn \
             CONFIG_PACKAGE_luci-app-airoha-npu \
             CONFIG_PACKAGE_luci-i18n-airoha-npu-zh-cn \
             CONFIG_PACKAGE_zram-swap \
@@ -311,6 +313,8 @@ jobs:
             chinadns-ng \
             tcping \
             luci-app-wol \
+            adblock-fast \
+            luci-app-adblock-fast \
             luci-app-airoha-npu \
             luci-app-watchcat \
             zram-swap; do

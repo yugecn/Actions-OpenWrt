@@ -26,6 +26,24 @@ if [ -s /etc/config/passwall ]; then
 	uci -q commit passwall
 fi
 
+# adblock-fast：默认关闭；关掉强制 DNS 劫持以与 PassWall 共存；开压缩缓存 + 30s 下载超时；自带 anti-AD 官方源
+if [ -f /etc/config/adblock-fast ]; then
+	uci -q set adblock-fast.config.enabled='0'
+	uci -q set adblock-fast.config.force_dns='0'
+	uci -q set adblock-fast.config.compressed_cache='1'
+	uci -q set adblock-fast.config.download_timeout='30'
+	if ! uci -q show adblock-fast | grep -q "\.name='anti-AD'"; then
+		a=$(uci -q add adblock-fast file_url)
+		uci -q set adblock-fast.$a.name='anti-AD'
+		uci -q set adblock-fast.$a.url='https://anti-ad.net/domains.txt'
+		uci -q set adblock-fast.$a.action='block'
+		uci -q set adblock-fast.$a.enabled='1'
+	fi
+	uci -q commit adblock-fast
+	/etc/init.d/adblock-fast disable 2>/dev/null
+fi
+/etc/init.d/adblock-fast-dir enable 2>/dev/null
+
 # ---- 网络安全加固（保留 XG-040G-MD 默认 192.168.1.1/24 与 PonWrt 原生 QDMA/NPU 设置） ----
 uci -q set dropbear.@dropbear[0].Interface='lan'
 uci -q set dropbear.@dropbear[0].GatewayPorts='off'

@@ -20,6 +20,7 @@
 - **板级硬件驱动**：`kmod-phy-airoha-en8811h` + `airoha-en8811h-firmware`（2.5G `lan1`）、`kmod-regulator-userspace-consumer`（防止开机 ~34s USB 断电）、`kmod-usb3`、`block-mount`、`kmod-usb-storage*`、`kmod-fs-{ext4,vfat,exfat}`、`fitblk`、`kmod-leds-gpio`。
 - **预装插件（全带中文包）**：
   - **`luci-app-passwall`**（`yugecn/openwrt-passwall` + 精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard` + `chinadns-ng` + `tcping`，默认 `dns_redirect=0`、经 `/usr/bin/sing-box-mem` 启动默认 `GOMEMLIMIT=64MiB`）
+  - **`luci-app-adblock-fast`**（默认关闭，自带 `anti-AD` 官方源 `https://anti-ad.net/domains.txt`、关闭强制 DNS 劫持与 PassWall 共存、开启压缩缓存与 30s 下载超时、内置开机 755 目录权限脚本及 `gawk`/`grep`/`sed`/`coreutils-sort`）
   - **`luci-app-wol`**（网络唤醒）
   - **`luci-app-airoha-npu`**（`Enceka/luci-app-airoha-npu`，零后台轮询的 NPU / CPU / Frame Engine / PPE 硬件卸载状态看板与安全 PLL 超频）
   - **`luci-app-watchcat`**（预配两层断网自愈：10m 重启 WAN、6h 重启路由，国内 DNS IPv4 探测；**默认关闭开机自启**，避免首次配网或桥接模式误重启）
@@ -57,4 +58,5 @@
 
 ## 更新记录
 
+- 2026-12-28：新增开机脚本 `pon0-gro-off` 确保重启后自动关闭 `pon0` GRO；移除 `luci-app-timecontrol`（改用原生 `fw4` 防火墙通信规则）；加入 MR7350 同款 `luci-app-adblock-fast` 去广告预配置（默认关闭，自带 `anti-AD` 官方源 `https://anti-ad.net/domains.txt`、压缩缓存、30s 下载超时与开机 755 目录权限脚本）。
 - 2026-12-27：新增 **Nokia XG-040G-MD (UBI)** 构建配置与工作流；修复单机型配置漏编板级驱动问题并加入 `.config (=y)` + `manifest` 双重断言；加入 `Enceka/luci-app-airoha-npu`、`sirpdboy/luci-app-timecontrol`、`luci-app-wol`、PassWall（`r416`）；合入 `#159` 交换机 `port@6` `asym-pause`、`pon-userspace#21` 华为 Combo OLT 补丁与 `pon0 gro off`；移植 MR7350 通用调优与安全加固；优化 Rust LLVM 裁剪与 Go 缓存。
