@@ -1,0 +1,8 @@
+#!/bin/sh /etc/rc.common
+# 兜底关闭 pon0 GRO（pon0 在早期内核探测时创建，可能早于 net hotplug 就绪）
+START=95
+
+start() {
+	[ -d /sys/class/net/pon0 ] || return 0
+	command -v ethtool >/dev/null 2>&1 && ethtool -K pon0 gro off 2>/dev/null || true
+}

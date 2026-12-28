@@ -16,6 +16,7 @@ uci -q commit system
 # 内存记录：每 10 分钟一行写 /tmp/mem.log（内存盘，避免持续写 NAND 闪存）
 grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
 /etc/init.d/cron enable
+/etc/init.d/pon0-gro-off enable 2>/dev/null
 
 # PassWall：默认关闭 DNS 重定向，并经 sing-box-mem 启动（支持 GOMEMLIMIT）
 [ -s /etc/config/passwall ] || { [ -f /usr/share/passwall/0_default_config ] && cp -f /usr/share/passwall/0_default_config /etc/config/passwall; }
