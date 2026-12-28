@@ -32,10 +32,19 @@ jobs:
           CUR_VER=$(grep -m1 '^  VER:' .github/workflows/mr7350.yml | awk '{print $2}')
           CUR_PKG=$(grep -m1 '^  PW_PKG_REV:' .github/workflows/mr7350.yml | awk '{print $2}')
           CUR_LUCI=$(grep -m1 '^  PW_LUCI_REV:' .github/workflows/mr7350.yml | awk '{print $2}')
+          CUR_XG_PKG=$(grep -m1 '^  PW_PKG_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
+          CUR_XG_LUCI=$(grep -m1 '^  PW_LUCI_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
+          CUR_NPU=$(grep -m1 '^  AIROHA_NPU_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
+          CUR_PONWRT=$(grep -m1 '^  PONWRT_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
+          CUR_PON_US=$(grep -m1 '^  PON_USERSPACE_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
 
-          echo "Current: VER=$CUR_VER PW_PKG_REV=$CUR_PKG PW_LUCI_REV=$CUR_LUCI"
+          echo "Current: VER=$CUR_VER PW_PKG_REV=$CUR_PKG PW_LUCI_REV=$CUR_LUCI AIROHA_NPU_REV=$CUR_NPU"
 
-          # 1. Check latest OpenWrt 25.12.x release
+          gh_api() {
+            curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$1"
+          }
+
+          # 1. Check latest OpenWrt 25.12.x release (MR7350 / CR660x)
           NEW_VER=$(curl -fsSL https://downloads.openwrt.org/releases/ \
             | grep -oE '25\.12\.[0-9]+' \
             | sort -Vu \
@@ -45,14 +54,14 @@ jobs:
             echo "Warning: failed to query OpenWrt releases, keeping $CUR_VER"
           fi
 
-          # 2. Check openwrt-passwall-packages HEAD
+          # 2. Check openwrt-passwall-packages HEAD (含原版 sing-box；同步 MR7350 / CR660x / XG-040G-MD)
           NEW_PKG=$(git ls-remote https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git HEAD | awk '{print $1}')
           if [ -z "$NEW_PKG" ]; then
             NEW_PKG="$CUR_PKG"
             echo "Warning: failed to query openwrt-passwall-packages, keeping $CUR_PKG"
           fi
 
-          # 3. Check yugecn/openwrt-passwall main HEAD (skip doc-only changes)
+          # 3. Check yugecn/openwrt-passwall main HEAD (跳过仅文档改动；同步三台机型)
           NEW_LUCI=$(git ls-remote https://github.com/yugecn/openwrt-passwall.git refs/heads/main | awk '{print $1}')
           if [ -z "$NEW_LUCI" ]; then
             NEW_LUCI="$CUR_LUCI"
@@ -60,53 +69,91 @@ jobs:
           fi
 
           LUCI_CHANGED=0
-          if [ "$NEW_LUCI" != "$CUR_LUCI" ]; then
-            CODE_FILES=$(curl -fsSL \
-              "https://api.github.com/repos/yugecn/openwrt-passwall/compare/${CUR_LUCI}...${NEW_LUCI}" \
-              | jq -r '[.files[]?.filename | select(startswith("luci-app-passwall/"))] | length' || echo "1")
-            if [ "${CODE_FILES:-0}" -gt 0 ]; then
-              LUCI_CHANGED=1
-            else
-              echo "yugecn/openwrt-passwall changed only outside luci-app-passwall/, skipping PW_LUCI_REV bump"
-              NEW_LUCI="$CUR_LUCI"
+          if [ "$NEW_LUCI" != "$CUR_LUCI" ] || [ "$NEW_LUCI" != "$CUR_XG_LUCI" ]; then
+            if [ "$NEW_LUCI" != "$CUR_LUCI" ]; then
+              CODE_FILES=$(gh_api \
+                "https://api.github.com/repos/yugecn/openwrt-passwall/compare/${CUR_LUCI}...${NEW_LUCI}" \
+                | jq -r '[.files[]?.filename | select(startswith("luci-app-passwall/"))] | length' || echo "1")
+              if [ "${CODE_FILES:-0}" -gt 0 ]; then
+                LUCI_CHANGED=1
+              else
+                echo "yugecn/openwrt-passwall changed only outside luci-app-passwall/, skipping PW_LUCI_REV bump"
+                NEW_LUCI="$CUR_LUCI"
+              fi
             fi
+            [ "$NEW_LUCI" != "$CUR_XG_LUCI" ] && LUCI_CHANGED=1
           fi
+
+          # 4. Check Enceka/luci-app-airoha-npu HEAD (XG-040G-MD)
+          NEW_NPU=$(git ls-remote https://github.com/Enceka/luci-app-airoha-npu.git HEAD | awk '{print $1}')
+          if [ -z "$NEW_NPU" ]; then
+            NEW_NPU="$CUR_NPU"
+            echo "Warning: failed to query Enceka/luci-app-airoha-npu, keeping $CUR_NPU"
+          fi
+
+          # 5. Informational check for pbs05/ponwrt & openwrt-pon-userspace (不自动改 SHA，避免本地补丁与 Rust 固定冲突)
+          NEW_PONWRT=$(git ls-remote https://github.com/pbs05/ponwrt.git HEAD | awk '{print $1}' || true)
+          NEW_PON_US=$(git ls-remote https://github.com/pbs05/openwrt-pon-userspace.git HEAD | awk '{print $1}' || true)
 
           VER_CHANGED=0
           PKG_CHANGED=0
+          NPU_CHANGED=0
           [ "$NEW_VER" != "$CUR_VER" ] && VER_CHANGED=1
-          [ "$NEW_PKG" != "$CUR_PKG" ] && PKG_CHANGED=1
+          { [ "$NEW_PKG" != "$CUR_PKG" ] || [ "$NEW_PKG" != "$CUR_XG_PKG" ]; } && PKG_CHANGED=1
+          [ "$NEW_NPU" != "$CUR_NPU" ] && NPU_CHANGED=1
 
-          echo "Latest:  VER=$NEW_VER (changed=$VER_CHANGED) PW_PKG_REV=$NEW_PKG (changed=$PKG_CHANGED) PW_LUCI_REV=$NEW_LUCI (changed=$LUCI_CHANGED)"
+          echo "Latest:  VER=$NEW_VER (changed=$VER_CHANGED) PW_PKG_REV=$NEW_PKG (changed=$PKG_CHANGED) PW_LUCI_REV=$NEW_LUCI (changed=$LUCI_CHANGED) AIROHA_NPU_REV=$NEW_NPU (changed=$NPU_CHANGED)"
 
-          if [ "$VER_CHANGED" = "0" ] && [ "$PKG_CHANGED" = "0" ] && [ "$LUCI_CHANGED" = "0" ]; then
-            echo "No updates found. Exiting."
+          if [ "$VER_CHANGED" = "0" ] && [ "$PKG_CHANGED" = "0" ] && [ "$LUCI_CHANGED" = "0" ] && [ "$NPU_CHANGED" = "0" ]; then
+            echo "No pin updates found. Exiting."
             exit 0
           fi
 
           # Build PR body summary
-          BODY="自动检测到以下上游更新，合入此 PR 后将自动触发 MR7350 与 CR660x 构建：\n\n"
+          BODY="自动检测到以下上游更新：\n"
+          BODY+="- 合入此 PR 后将**自动触发** MR7350 与 CR660x 构建（若有变动）；\n"
+          BODY+="- **XG-040G-MD** 为全源码编译（耗时较长），合入后请按需在 Actions 手动触发 \`XG-040G-MD PonWrt\`。\n\n"
           SUMMARY_PARTS=()
 
           if [ "$VER_CHANGED" = "1" ]; then
             SUMMARY_PARTS+=("OpenWrt $NEW_VER")
-            BODY+="### OpenWrt\n- \`${CUR_VER}\` → \`${NEW_VER}\`\n\n"
+            BODY+="### OpenWrt (MR7350 / CR660x)\n- \`${CUR_VER}\` → \`${NEW_VER}\`\n\n"
           fi
 
           if [ "$PKG_CHANGED" = "1" ]; then
             SUMMARY_PARTS+=("passwall-packages ${NEW_PKG:0:8}")
-            PKG_LOG=$(curl -fsSL \
+            PKG_LOG=$(gh_api \
               "https://api.github.com/repos/Openwrt-Passwall/openwrt-passwall-packages/compare/${CUR_PKG}...${NEW_PKG}" \
               | jq -r '.commits[]? | "- `\(.sha[0:8])` \(.commit.message | split("\n")[0])"' | head -n 30 || true)
-            BODY+="### openwrt-passwall-packages\n- \`${CUR_PKG:0:8}\` → \`${NEW_PKG:0:8}\`\n${PKG_LOG}\n\n"
+            BODY+="### openwrt-passwall-packages (含 sing-box，全机型)\n- \`${CUR_PKG:0:8}\` → \`${NEW_PKG:0:8}\`\n${PKG_LOG}\n\n"
           fi
 
           if [ "$LUCI_CHANGED" = "1" ]; then
             SUMMARY_PARTS+=("openwrt-passwall ${NEW_LUCI:0:8}")
-            LUCI_LOG=$(curl -fsSL \
+            LUCI_LOG=$(gh_api \
               "https://api.github.com/repos/yugecn/openwrt-passwall/compare/${CUR_LUCI}...${NEW_LUCI}" \
               | jq -r '.commits[]? | "- `\(.sha[0:8])` \(.commit.message | split("\n")[0])"' | head -n 30 || true)
-            BODY+="### yugecn/openwrt-passwall\n- \`${CUR_LUCI:0:8}\` → \`${NEW_LUCI:0:8}\`\n${LUCI_LOG}\n\n"
+            BODY+="### yugecn/openwrt-passwall (全机型)\n- \`${CUR_LUCI:0:8}\` → \`${NEW_LUCI:0:8}\`\n${LUCI_LOG}\n\n"
+          fi
+
+          if [ "$NPU_CHANGED" = "1" ]; then
+            SUMMARY_PARTS+=("airoha-npu ${NEW_NPU:0:8}")
+            NPU_LOG=$(gh_api \
+              "https://api.github.com/repos/Enceka/luci-app-airoha-npu/compare/${CUR_NPU}...${NEW_NPU}" \
+              | jq -r '.commits[]? | "- `\(.sha[0:8])` \(.commit.message | split("\n")[0])"' | head -n 20 || true)
+            BODY+="### Enceka/luci-app-airoha-npu (XG-040G-MD)\n- \`${CUR_NPU:0:8}\` → \`${NEW_NPU:0:8}\`\n${NPU_LOG}\n\n"
+          fi
+
+          # Optional informational note for XG-040G-MD core repos (not auto-bumped)
+          PON_NOTES=""
+          if [ -n "$NEW_PONWRT" ] && [ "$NEW_PONWRT" != "$CUR_PONWRT" ]; then
+            PON_NOTES+="- \`pbs05/ponwrt\`: \`${CUR_PONWRT:0:8}\` → \`${NEW_PONWRT:0:8}\`（含本地 DTS / Rust 补丁，需人工核对后手动升级）\n"
+          fi
+          if [ -n "$NEW_PON_US" ] && [ "$NEW_PON_US" != "$CUR_PON_US" ]; then
+            PON_NOTES+="- \`pbs05/openwrt-pon-userspace\`: \`${CUR_PON_US:0:8}\` → \`${NEW_PON_US:0:8}\`（含本地 PR #21 补丁，需人工核对后手动升级）\n"
+          fi
+          if [ -n "$PON_NOTES" ]; then
+            BODY+="### XG-040G-MD 底包上游动态（仅提醒，未自动修改）\n${PON_NOTES}\n"
           fi
 
           # Join title parts
@@ -125,7 +172,11 @@ jobs:
             [ "$LUCI_CHANGED" = "1" ] && sed -i "s/^  PW_LUCI_REV: .*/  PW_LUCI_REV: ${NEW_LUCI}/" "$wf"
           done
 
-          git add .github/workflows/mr7350.yml .github/workflows/cr660x.yml
+          [ "$PKG_CHANGED" = "1" ]  && sed -i "s/^  PW_PKG_REV: .*/  PW_PKG_REV: ${NEW_PKG}/" .github/workflows/xg040g-md.yml
+          [ "$LUCI_CHANGED" = "1" ] && sed -i "s/^  PW_LUCI_REV: .*/  PW_LUCI_REV: ${NEW_LUCI}/" .github/workflows/xg040g-md.yml
+          [ "$NPU_CHANGED" = "1" ]  && sed -i "s/^  AIROHA_NPU_REV: .*/  AIROHA_NPU_REV: ${NEW_NPU}/" .github/workflows/xg040g-md.yml
+
+          git add .github/workflows/mr7350.yml .github/workflows/cr660x.yml .github/workflows/xg040g-md.yml
           if git diff --cached --quiet; then
             echo "No effective file diff. Exiting."
             exit 0

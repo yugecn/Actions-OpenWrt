@@ -29,7 +29,7 @@
 - **固件下载**：前往本仓库 [Releases](../../releases) 下载对应机型的 `sysupgrade.bin` / `sysupgrade.itb`（升级）或 `factory.bin` / `firmware.bin`（首次刷入）。
 - **独立 PassWall APK**：前往 [`yugecn/openwrt-passwall` Releases](https://github.com/yugecn/openwrt-passwall/releases) 获取单独的 `.apk` 包。
 - **手动触发构建**：在 Actions 页面选择对应工作流，支持勾选是否标记为 `prerelease` 测试版，以及可选覆盖上游 commit SHA。
-- **上游更新提醒**：[.github/workflows/check-updates.yml](.github/workflows/check-updates.yml) 每周一自动检测 OpenWrt 25.12.x 与 PassWall 上游更新并提 PR，人工审核合入后再触发构建。
+- **上游更新提醒**：[.github/workflows/check-updates.yml](.github/workflows/check-updates.yml) 每周一自动检测 OpenWrt 25.12.x、PassWall（含 `sing-box`）与 `luci-app-airoha-npu` 上游更新并提 PR 同步至三台机型（同时在 PR 中提示 `ponwrt` / `openwrt-pon-userspace` 底包动态），人工审核合入后按需构建。
 
 ## License
 
