@@ -3,7 +3,7 @@
 - **底包**：`pbs05/ponwrt`（ImmortalWrt + Linux 6.18，含 Airoha AN7581 xPON 驱动、`luci-app-pon` 与中文包）
 - **目标 Profile**：`nokia_xg-040g-md-ubi`（完整内置 EN8811H 2.5G PHY + 固件、EN7572 光前端、USB 3.0 + 供电控制器与常用文件系统）
 - **主题**：仅保留 `luci-theme-bootstrap`（已移除 `luci-theme-argon`）
-- **预装插件**：PassWall（`yugecn/openwrt-passwall`，精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard`）、`luci-app-wol`、`luci-app-timecontrol`（nftables 上网时间控制）、`luci-app-airoha-npu`（NPU / CPU / PPE 监控与调频）、`luci-app-watchcat`（默认禁用自启，路由拨号正常后按需开启）、`zram-swap`
+- **预装插件**：PassWall（`yugecn/openwrt-passwall`，精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard`）、`luci-app-wol`、`luci-app-airoha-npu`（NPU / CPU / PPE 监控与调频）、`luci-app-watchcat`（默认禁用自启，路由拨号正常后按需开启）、`zram-swap`
 - **针对移动宽带与 AN7581 稳定性修补**：
   - 修复 `an7581.dtsi` 交换机 `port@6` TX 流控问题（`pause` → `asym-pause`，解决百兆口跑满拖卡 2.5G 口，`pbs05/ponwrt#159`）
   - 合入华为 Combo PON OLT 兼容补丁（`pbs05/openwrt-pon-userspace#21`，ME 332 双向认证 / ANI-G Test / PM MEs / ONU-G Reboot）

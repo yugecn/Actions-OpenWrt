@@ -9,7 +9,7 @@
 
 ## 构建方式与 CI 优化
 
-- 固定 `pbs05/ponwrt`、`pbs05/openwrt-pon-userspace`、`immortalwrt/packages`（固定在移除 `lang/rust` 前的 `54a8cd9f`）、`yugecn/openwrt-passwall`、`openwrt-passwall-packages`、`sirpdboy/luci-app-timecontrol` 与 `Enceka/luci-app-airoha-npu` 的 commit SHA 构建，可复现。
+- 固定 `pbs05/ponwrt`、`pbs05/openwrt-pon-userspace`、`immortalwrt/packages`（固定在移除 `lang/rust` 前的 `54a8cd9f`）、`yugecn/openwrt-passwall`、`openwrt-passwall-packages` 与 `Enceka/luci-app-airoha-npu` 的 commit SHA 构建，可复现。
 - 仅编译单机型 `nokia_xg-040g-md-ubi`，并在合并配置前移除多机型 `an7581.config` 中的 `=m` 项、在 `extra.config` 中显式启用全部板级驱动为 `=y`；发布前对 `.config` 与最终 `*.manifest` 做双重强校验，防止核心硬件驱动漏编。
 - 拆分缓存 `ponwrt/dl`、`ponwrt/.ccache` 与 `~/.cache/go-build`，并裁剪 host Rust LLVM 后端仅保留 `AArch64;X86` 以大幅缩短冷编译耗时。
 
@@ -21,7 +21,6 @@
 - **预装插件（全带中文包）**：
   - **`luci-app-passwall`**（`yugecn/openwrt-passwall` + 精简 `sing-box` 仅保留 `utls`/`quic`/`wireguard` + `chinadns-ng` + `tcping`，默认 `dns_redirect=0`、经 `/usr/bin/sing-box-mem` 启动默认 `GOMEMLIMIT=64MiB`）
   - **`luci-app-wol`**（网络唤醒）
-  - **`luci-app-timecontrol`**（`sirpdboy/luci-app-timecontrol`，支持 `nftables`/`fw4` 的上网时间/访问控制）
   - **`luci-app-airoha-npu`**（`Enceka/luci-app-airoha-npu`，零后台轮询的 NPU / CPU / Frame Engine / PPE 硬件卸载状态看板与安全 PLL 超频）
   - **`luci-app-watchcat`**（预配两层断网自愈：10m 重启 WAN、6h 重启路由，国内 DNS IPv4 探测；**默认关闭开机自启**，避免首次配网或桥接模式误重启）
   - **`zram-swap`**（192MB 兜底）

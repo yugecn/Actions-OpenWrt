@@ -34,7 +34,6 @@ env:
   IMMORTAL_PKGS_REV: 54a8cd9fc5496dc330ee8c080c486e6cb498d229
   PW_PKG_REV: 2aa6a1db882bc0d3d00d2a74d39c343b4dbcebbe
   PW_LUCI_REV: d8116fb782b414be59d3fdb3cbfa82b6d11943c9
-  TIMECONTROL_REV: 52b82003a9392fb2692662bb702d5610ce9ec505
   AIROHA_NPU_REV: 6bfd3877bae156ce6376cedf307259eccd1693b2
 
 jobs:
@@ -129,19 +128,17 @@ jobs:
           restore-keys: |
             xg040g-md-go-
 
-      - name: 更新并安装 feeds（含 PassWall、timecontrol、airoha-npu 及移动 OLT 补丁）
+      - name: 更新并安装 feeds（含 PassWall、airoha-npu 及移动 OLT 补丁）
         working-directory: ponwrt
         env:
           PW_PKG: ${{ inputs.pw_pkg_rev || env.PW_PKG_REV }}
           PW_LUCI: ${{ inputs.pw_luci_rev || env.PW_LUCI_REV }}
-          TC_REV: ${{ env.TIMECONTROL_REV }}
           NPU_REV: ${{ env.AIROHA_NPU_REV }}
           PON_US_REV: ${{ env.PON_USERSPACE_REV }}
           PKGS_REV: ${{ env.IMMORTAL_PKGS_REV }}
         run: |
           echo "passwall_packages commit: $PW_PKG"
           echo "passwall_luci commit: $PW_LUCI"
-          echo "timecontrol commit: $TC_REV"
           echo "airoha_npu commit: $NPU_REV"
           echo "pon_userspace commit: $PON_US_REV"
           # immortalwrt/packages 在 3a9f8b5d (2026-12-20) 移除了 lang/rust，
@@ -149,7 +146,6 @@ jobs:
           {
             echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$PW_PKG"
             echo "src-git passwall_luci https://github.com/yugecn/openwrt-passwall.git^$PW_LUCI"
-            echo "src-git timecontrol https://github.com/sirpdboy/luci-app-timecontrol.git^$TC_REV"
             sed \
               -e "s|^src-git packages https://github\.com/immortalwrt/packages\.git\$|src-git packages https://github.com/immortalwrt/packages.git^$PKGS_REV|" \
               -e "s|^src-git pon_userspace https://github\.com/pbs05/openwrt-pon-userspace\.git\$|src-git pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git^$PON_US_REV|" \
@@ -165,42 +161,6 @@ jobs:
           git -C feeds/pon_userspace apply --check "$GITHUB_WORKSPACE/xg040g-md/patches/pon-userspace-pr21-huawei-combo-olt.patch"
           git -C feeds/pon_userspace apply "$GITHUB_WORKSPACE/xg040g-md/patches/pon-userspace-pr21-huawei-combo-olt.patch"
           echo "Applied pon-userspace PR #21 (Huawei Combo OLT compatibility)"
-
-          # 修复 sirpdboy/luci-app-timecontrol：
-          # 1) PonWrt/ImmortalWrt luci-base 无 admin/control 顶级菜单，移到 admin/services（服务 -> 上网时间控制）
-          # 2) 修复 timecontrolctrl 循环中的 `eq 0` 语法错误（应为 `-eq 0`）
-          # 3) 关闭 DEBUG=1，避免每 60 秒向 tmpfs /var/log/timecontrol.log 无限写调试日志
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          base = Path("feeds/timecontrol/luci-app-timecontrol/root")
-
-          menu_p = base / "usr/share/luci/menu.d/luci-app-timecontrol.json"
-          menu = json.loads(menu_p.read_text(encoding="utf-8"))
-          new_menu = {}
-          for k, v in menu.items():
-              nk = k.replace("admin/control/", "admin/services/", 1)
-              if nk == "admin/services/timecontrol":
-                  v["title"] = "Internet Time Control"
-              new_menu[nk] = v
-          assert "admin/services/timecontrol" in new_menu, "timecontrol menu key missing"
-          menu_p.write_text(json.dumps(new_menu, indent=2) + "\n", encoding="utf-8")
-
-          ctrl_p = base / "usr/bin/timecontrolctrl"
-          ctrl = ctrl_p.read_text(encoding="utf-8")
-          assert " eq 0 ]" in ctrl, "expected `eq 0` bug anchor in timecontrolctrl"
-          assert "DEBUG=1" in ctrl, "expected DEBUG=1 in timecontrolctrl"
-          ctrl = ctrl.replace(" eq 0 ]", " -eq 0 ]", 1).replace("DEBUG=1", "DEBUG=0", 1)
-          ctrl_p.write_text(ctrl, encoding="utf-8")
-
-          tc_p = base / "usr/bin/timecontrol"
-          tc = tc_p.read_text(encoding="utf-8")
-          assert "DEBUG=1" in tc, "expected DEBUG=1 in timecontrol"
-          tc = tc.replace("DEBUG=1", "DEBUG=0", 1)
-          tc_p.write_text(tc, encoding="utf-8")
-          print("Patched luci-app-timecontrol (menu -> admin/services, -eq 0, DEBUG=0)")
-          PY
 
           # 裁剪 host Rust LLVM 后端仅保留 AArch64;X86（大幅缩短首次 Rust 冷编译时间）
           RUST_MK="feeds/packages/lang/rust/Makefile"
@@ -269,8 +229,6 @@ jobs:
             CONFIG_PACKAGE_tcping \
             CONFIG_PACKAGE_luci-app-wol \
             CONFIG_PACKAGE_luci-i18n-wol-zh-cn \
-            CONFIG_PACKAGE_luci-app-timecontrol \
-            CONFIG_PACKAGE_luci-i18n-timecontrol-zh-cn \
             CONFIG_PACKAGE_luci-app-airoha-npu \
             CONFIG_PACKAGE_luci-i18n-airoha-npu-zh-cn \
             CONFIG_PACKAGE_zram-swap \
@@ -353,7 +311,6 @@ jobs:
             chinadns-ng \
             tcping \
             luci-app-wol \
-            luci-app-timecontrol \
             luci-app-airoha-npu \
             luci-app-watchcat \
             zram-swap; do

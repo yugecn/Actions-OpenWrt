@@ -16,7 +16,7 @@
 - **PassWall（sing-box 内核 + nftables）**：使用自维护分支 [`yugecn/openwrt-passwall`](https://github.com/yugecn/openwrt-passwall) 与 `openwrt-passwall-packages`（固定 commit SHA 构建，`sing-box` 精简仅保留 `utls`/`quic`/`wireguard`），同时提供独立 `.apk` 更新包发布。
 - **实用插件与监控**：
   - MR7350 / CR660x 内置 `adblock-fast`（默认关闭，自带 anti-AD 列表，与 PassWall 关闭 DNS 重定向后共存）、`luci-app-statistics`（官方源 `collectd`）、`watchcat` 两层断网自愈；
-  - XG-040G-MD 内置 `luci-app-pon`、`luci-app-wol`、`luci-app-timecontrol`（nftables 访问控制）、`luci-app-airoha-npu`（NPU/PPE 硬件卸载看板）与 `watchcat`（默认禁用自启防桥接/配网误重启）。
+  - XG-040G-MD 内置 `luci-app-pon`、`luci-app-wol`、`luci-app-airoha-npu`（NPU/PPE 硬件卸载看板）与 `watchcat`（默认禁用自启防桥接/配网误重启）。
 - **低内存与闪存寿命优化**：
   - 启用 `zram-swap`、调优 `vm.swappiness` 与 `nf_conntrack` 超时；
   - `sing-box` 经包装脚本设置 `GOMEMLIMIT` 软上限（MR7350 双进程 64MiB/48MiB，CR660x 默认单进程省 ~45MB 内存，XG-040G-MD 64MiB）；
