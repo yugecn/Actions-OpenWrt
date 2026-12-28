@@ -166,6 +166,42 @@ jobs:
           git -C feeds/pon_userspace apply "$GITHUB_WORKSPACE/xg040g-md/patches/pon-userspace-pr21-huawei-combo-olt.patch"
           echo "Applied pon-userspace PR #21 (Huawei Combo OLT compatibility)"
 
+          # 修复 sirpdboy/luci-app-timecontrol：
+          # 1) PonWrt/ImmortalWrt luci-base 无 admin/control 顶级菜单，移到 admin/services（服务 -> 上网时间控制）
+          # 2) 修复 timecontrolctrl 循环中的 `eq 0` 语法错误（应为 `-eq 0`）
+          # 3) 关闭 DEBUG=1，避免每 60 秒向 tmpfs /var/log/timecontrol.log 无限写调试日志
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          base = Path("feeds/timecontrol/luci-app-timecontrol/root")
+
+          menu_p = base / "usr/share/luci/menu.d/luci-app-timecontrol.json"
+          menu = json.loads(menu_p.read_text(encoding="utf-8"))
+          new_menu = {}
+          for k, v in menu.items():
+              nk = k.replace("admin/control/", "admin/services/", 1)
+              if nk == "admin/services/timecontrol":
+                  v["title"] = "Internet Time Control"
+              new_menu[nk] = v
+          assert "admin/services/timecontrol" in new_menu, "timecontrol menu key missing"
+          menu_p.write_text(json.dumps(new_menu, indent=2) + "\n", encoding="utf-8")
+
+          ctrl_p = base / "usr/bin/timecontrolctrl"
+          ctrl = ctrl_p.read_text(encoding="utf-8")
+          assert " eq 0 ]" in ctrl, "expected `eq 0` bug anchor in timecontrolctrl"
+          assert "DEBUG=1" in ctrl, "expected DEBUG=1 in timecontrolctrl"
+          ctrl = ctrl.replace(" eq 0 ]", " -eq 0 ]", 1).replace("DEBUG=1", "DEBUG=0", 1)
+          ctrl_p.write_text(ctrl, encoding="utf-8")
+
+          tc_p = base / "usr/bin/timecontrol"
+          tc = tc_p.read_text(encoding="utf-8")
+          assert "DEBUG=1" in tc, "expected DEBUG=1 in timecontrol"
+          tc = tc.replace("DEBUG=1", "DEBUG=0", 1)
+          tc_p.write_text(tc, encoding="utf-8")
+          print("Patched luci-app-timecontrol (menu -> admin/services, -eq 0, DEBUG=0)")
+          PY
+
           # 裁剪 host Rust LLVM 后端仅保留 AArch64;X86（大幅缩短首次 Rust 冷编译时间）
           RUST_MK="feeds/packages/lang/rust/Makefile"
           python3 - "$RUST_MK" <<'PY'
