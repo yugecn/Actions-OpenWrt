@@ -42,7 +42,13 @@
 ## 安全加固与默认参数
 
 - 默认管理地址保留 **`192.168.1.1/24`**，主机名 `XG-040G-MD`，中文界面、`Asia/Shanghai` 时区、国内优先 NTP。
-- SSH 仅监听 LAN，空闲 10 分钟断开，每次连接最多 3 次密码重试；开启串口 TTY 登录密码鉴权（`ttylogin=1`）；LuCI 启用 `rfc1918_filter`；防火墙 WAN 入站/转发 `DROP`、禁 ping、关闭默认 `Allow-IPSec-ESP` / `Allow-ISAKMP`、`drop_invalid`、`synflood_protect`；`dnsmasq` 开启重绑定保护；`sysctl` 加固并保留 `rp_filter=2`（兼容 PassWall 透明代理）与 PonWrt 原生 QDMA/NPU 调优。
+- SSH 仅监听 LAN，空闲 10 分钟断开，每次连接最多 3 次密码重试；开启串口 TTY 登录密码鉴权（`ttylogin=1`）；LuCI 启用 `rfc1918_filter`；`dnsmasq` 开启重绑定保护；`sysctl` 加固并保留 `rp_filter=2`（兼容 PassWall 透明代理）与 PonWrt 原生 QDMA/NPU 调优。
+- **光猫专项防火墙加固（`fw4`）**：
+  - WAN 区域 `input=DROP`、`forward=DROP`、`mtu_fix=1`、`drop_invalid=1`、`synflood_protect=1`；
+  - 禁用非必需默认入站规则（`Allow-Ping`、`Allow-IPSec-ESP`、`Allow-ISAKMP`、`Allow-IGMP`、`Allow-MLD`，若用 IPTV 组播可按需重开 `IGMP/MLD`）；
+  - 从 `Allow-ICMPv6-Input` 与 `Allow-ICMPv6-Forward` 移除 `echo-request` 实现 IPv4+IPv6 双栈禁 Ping（保留 ND/RA/PMTUD）；
+  - 出站封堵 SMB/NetBIOS（`LAN → WAN` 丢弃 `135-139, 445`）与明文 SMTP（`TCP 25`）；
+  - 预置 `iot` 隔离区域（仅放行至 WAN 及本机 DHCP/DNS，拒绝访问 LAN 与光猫 `22/80/443`，封堵外网 `53/853` DNS 绕过，未绑接口前零影响）与 `Template-IPv6-SinglePort-RateLimit` 单端口 IPv6 入站限速模板（默认禁用）。
 
 ## 刷机与使用注意事项（固件无法代劳的事项）
 
@@ -60,5 +66,6 @@
 
 ## 更新记录
 
+- 2026-12-29：补全光猫专项安全加固：开启串口密码鉴权（`ttylogin=1`）；防火墙移除 ICMPv6 `echo-request`（双栈禁 Ping）、确认 `wan.mtu_fix=1`、关闭默认 `Allow-IPSec-ESP`/`ISAKMP`/`IGMP`/`MLD`、出站封堵 SMB(`135-139, 445`) 与明文 SMTP(`25`)、预置 `iot` 隔离区域及默认禁用的单端口 IPv6 限速模板。
 - 2026-12-28：新增开机脚本 `pon0-gro-off` 确保重启后自动关闭 `pon0` GRO；移除 `luci-app-timecontrol`（改用原生 `fw4` 防火墙通信规则）；加入 MR7350 同款 `luci-app-adblock-fast` 去广告预配置（默认关闭，自带 `anti-AD` 官方源 `https://anti-ad.net/domains.txt`、压缩缓存、30s 下载超时与开机 755 目录权限脚本）；`sing-box` 改为原版完整构建不精简；合入 `openwrt-pon-drivers#7`（EN7572 空 A0 校准区保护）与 Linux 6.18 ARM64 NEON 位切片 AES 加速（并禁用 `eip93`）；同步 PassWall `r417` 与 `openwrt-passwall-packages`。
 - 2026-12-27：新增 **Nokia XG-040G-MD (UBI)** 构建配置与工作流；修复单机型配置漏编板级驱动问题并加入 `.config (=y)` + `manifest` 双重断言；加入 `Enceka/luci-app-airoha-npu`、`sirpdboy/luci-app-timecontrol`、`luci-app-wol`、PassWall（`r416`）；合入 `#159` 交换机 `port@6` `asym-pause`、`pon-userspace#21` 华为 Combo OLT 补丁与 `pon0 gro off`；移植 MR7350 通用调优与安全加固；优化 Rust LLVM 裁剪与 Go 缓存。

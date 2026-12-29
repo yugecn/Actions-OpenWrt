@@ -60,12 +60,96 @@ uci -q set firewall.@defaults[0].synflood_protect='1'
 for z in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)\.name='wan'$/\1/p"); do
 	uci -q set firewall.$z.input='DROP'
 	uci -q set firewall.$z.forward='DROP'
+	uci -q set firewall.$z.mtu_fix='1'
 done
-for n in Allow-Ping Allow-IPSec-ESP Allow-ISAKMP; do
+# 关闭非必需默认外网入站规则（IPv4 Ping、IPSec/ISAKMP、组播 IGMP/MLD；若接 IPTV 组播可按需重开 IGMP/MLD）
+for n in Allow-Ping Allow-IPSec-ESP Allow-ISAKMP Allow-IGMP Allow-MLD; do
 	for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='$n'$/\1/p"); do
 		uci -q set firewall.$r.enabled='0'
 	done
 done
+# 收紧 ICMPv6：去掉 echo-request 实现 IPv4+IPv6 双栈禁 Ping，保留 ND/RA/PMTUD 等必选类型
+for n in Allow-ICMPv6-Input Allow-ICMPv6-Forward; do
+	for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='$n'$/\1/p"); do
+		uci -q del_list firewall.$r.icmp_type='echo-request'
+	done
+done
+# 出站封堵 SMB/NetBIOS (135-139, 445)，防 Windows/NAS 凭据与共享泄露到公网/运营商内网
+uci -q delete firewall.drop_smb_egress
+uci -q set firewall.drop_smb_egress='rule'
+uci -q set firewall.drop_smb_egress.name='Drop-LAN-SMB-Egress'
+uci -q set firewall.drop_smb_egress.src='lan'
+uci -q set firewall.drop_smb_egress.dest='wan'
+uci -q add_list firewall.drop_smb_egress.proto='tcp'
+uci -q add_list firewall.drop_smb_egress.proto='udp'
+uci -q set firewall.drop_smb_egress.dest_port='135-139 445'
+uci -q set firewall.drop_smb_egress.target='DROP'
+# 出站封堵明文 SMTP 25 端口（防木马发垃圾邮件致宽带风控；正常邮箱客户端走 465/587 不受影响）
+uci -q delete firewall.drop_smtp25_egress
+uci -q set firewall.drop_smtp25_egress='rule'
+uci -q set firewall.drop_smtp25_egress.name='Drop-LAN-SMTP-25'
+uci -q set firewall.drop_smtp25_egress.src='lan'
+uci -q set firewall.drop_smtp25_egress.dest='wan'
+uci -q add_list firewall.drop_smtp25_egress.proto='tcp'
+uci -q set firewall.drop_smtp25_egress.dest_port='25'
+uci -q set firewall.drop_smtp25_egress.target='DROP'
+# 预置 IoT / 访客隔离区域（未绑定网络接口前零影响；后续新建 iot 接口挂入本区域即自动隔离）
+uci -q delete firewall.zone_iot
+uci -q set firewall.zone_iot='zone'
+uci -q set firewall.zone_iot.name='iot'
+uci -q add_list firewall.zone_iot.network='iot'
+uci -q set firewall.zone_iot.input='REJECT'
+uci -q set firewall.zone_iot.output='ACCEPT'
+uci -q set firewall.zone_iot.forward='REJECT'
+uci -q delete firewall.fwd_iot_wan
+uci -q set firewall.fwd_iot_wan='forwarding'
+uci -q set firewall.fwd_iot_wan.src='iot'
+uci -q set firewall.fwd_iot_wan.dest='wan'
+uci -q delete firewall.allow_iot_dhcp
+uci -q set firewall.allow_iot_dhcp='rule'
+uci -q set firewall.allow_iot_dhcp.name='Allow-IoT-DHCP'
+uci -q set firewall.allow_iot_dhcp.src='iot'
+uci -q add_list firewall.allow_iot_dhcp.proto='udp'
+uci -q set firewall.allow_iot_dhcp.dest_port='67'
+uci -q set firewall.allow_iot_dhcp.target='ACCEPT'
+uci -q delete firewall.allow_iot_dns
+uci -q set firewall.allow_iot_dns='rule'
+uci -q set firewall.allow_iot_dns.name='Allow-IoT-DNS'
+uci -q set firewall.allow_iot_dns.src='iot'
+uci -q add_list firewall.allow_iot_dns.proto='tcp'
+uci -q add_list firewall.allow_iot_dns.proto='udp'
+uci -q set firewall.allow_iot_dns.dest_port='53'
+uci -q set firewall.allow_iot_dns.target='ACCEPT'
+uci -q delete firewall.drop_iot_mgmt
+uci -q set firewall.drop_iot_mgmt='rule'
+uci -q set firewall.drop_iot_mgmt.name='Drop-IoT-Router-Mgmt'
+uci -q set firewall.drop_iot_mgmt.src='iot'
+uci -q add_list firewall.drop_iot_mgmt.proto='tcp'
+uci -q set firewall.drop_iot_mgmt.dest_port='22 80 443'
+uci -q set firewall.drop_iot_mgmt.target='DROP'
+uci -q delete firewall.drop_iot_dns_bypass
+uci -q set firewall.drop_iot_dns_bypass='rule'
+uci -q set firewall.drop_iot_dns_bypass.name='Drop-IoT-DNS-Bypass'
+uci -q set firewall.drop_iot_dns_bypass.src='iot'
+uci -q set firewall.drop_iot_dns_bypass.dest='wan'
+uci -q add_list firewall.drop_iot_dns_bypass.proto='tcp'
+uci -q add_list firewall.drop_iot_dns_bypass.proto='udp'
+uci -q set firewall.drop_iot_dns_bypass.dest_port='53 853'
+uci -q set firewall.drop_iot_dns_bypass.target='DROP'
+# 预置单端口 IPv6 入站限速模板（默认禁用；需要暴露 NAS 单端口时改后缀、端口并勾选启用）
+uci -q delete firewall.tpl_ipv6_singleport
+uci -q set firewall.tpl_ipv6_singleport='rule'
+uci -q set firewall.tpl_ipv6_singleport.name='Template-IPv6-SinglePort-RateLimit'
+uci -q set firewall.tpl_ipv6_singleport.src='wan'
+uci -q set firewall.tpl_ipv6_singleport.dest='lan'
+uci -q set firewall.tpl_ipv6_singleport.family='ipv6'
+uci -q add_list firewall.tpl_ipv6_singleport.proto='tcp'
+uci -q set firewall.tpl_ipv6_singleport.dest_ip='::1234/::ffff:ffff:ffff:ffff'
+uci -q set firewall.tpl_ipv6_singleport.dest_port='8443'
+uci -q set firewall.tpl_ipv6_singleport.limit='30/minute'
+uci -q set firewall.tpl_ipv6_singleport.limit_burst='10'
+uci -q set firewall.tpl_ipv6_singleport.target='ACCEPT'
+uci -q set firewall.tpl_ipv6_singleport.enabled='0'
 uci -q commit firewall
 
 uci -q set dhcp.@dnsmasq[0].rebind_protection='1'
