@@ -10,7 +10,7 @@
   - 合入 EN7572 空 A0 校准区保护补丁（`pbs05/openwrt-pon-drivers#7`，单槽校准板跨模式自动借用已校准槽位，防止激光器过驱）
   - 内核开启 ARM64 NEON 位切片 AES 加速（`CRYPTO_AES_ARM64_BS` / `NEON_BLK`）并禁用 `eip93`，提升无 AES-CE 指令的 AN7581 加解密效率
   - 开机脚本 + 热插拔自动关闭 `pon0` GRO（`ethtool -K pon0 gro off`），避免 PPPoE IPv6 卡顿
-- **默认调优与光猫专项安全加固（参考 MR7350）**：默认中文 / `Asia/Shanghai` / 国内优先 NTP、192MB `zram`、`vm.swappiness=80`、`conntrack` 超时 3600s、`/tmp/mem.log` 内存监控（不写闪存）、`sing-box-mem` 包装（默认 `GOMEMLIMIT=64MiB`）、PassWall `dns_redirect=0`、SSH 仅监听 LAN、`ttylogin=1` 串口鉴权；防火墙 WAN `DROP` + `mtu_fix=1` + IPv4/IPv6 双栈禁 Ping + 关闭 `IPSec`/`ISAKMP`/`IGMP`/`MLD` + 出站封堵 SMB(`135-139,445`)/SMTP(`25`) + 预置 `iot` 隔离区域与单端口 IPv6 限速模板（默认禁用），保留默认 `192.168.1.1/24`
+- **默认调优与光猫专项安全加固（参考 MR7350）**：默认中文 / `Asia/Shanghai` / 国内优先 NTP、192MB `zram`、`vm.swappiness=80`、`conntrack` 超时 3600s、`/tmp/mem.log` 内存监控（不写闪存）、`sing-box-mem` 包装（默认 `GOMEMLIMIT=64MiB`）、PassWall `dns_redirect=0`、SSH 仅监听 LAN、`ttylogin=1` 串口鉴权；**LuCI 启用 `luci-ssl-openssl` 自签名 HTTPS 且仅绑定管理 IP `192.168.1.1`（80 自动跳 443）**；防火墙 WAN `DROP` + `mtu_fix=1` + IPv4/IPv6 双栈禁 Ping + 关闭 `IPSec`/`ISAKMP`/`IGMP`/`MLD` + 出站封堵 SMB(`135-139,445`)/SMTP(`25`) + 预置 `iot` 隔离区域与单端口 IPv6 限速模板（默认禁用）
 
 > **刷机与使用提醒**：
 > 1. 刷机前务必使用 [AN758x-Stock2UBI](https://github.com/pbs05/an758x-stock2ubi) 备份原厂 **`bosa` 与 `ri` 分区**（光猫校准与身份数据），并在刷入后通过 U-Boot Web 或 LuCI `网络 → PON → 配置 → PON board data` 恢复。

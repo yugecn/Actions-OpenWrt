@@ -251,6 +251,7 @@ jobs:
             CONFIG_PACKAGE_kmod-usb-storage \
             CONFIG_PACKAGE_kmod-usb-storage-uas \
             CONFIG_PACKAGE_luci-theme-bootstrap \
+            CONFIG_PACKAGE_luci-ssl-openssl \
             CONFIG_PACKAGE_luci-app-pon \
             CONFIG_PACKAGE_luci-i18n-pon-zh-cn \
             CONFIG_PACKAGE_luci-app-passwall \
@@ -336,6 +337,8 @@ jobs:
             kmod-usb-storage \
             kmod-usb-storage-uas \
             luci-theme-bootstrap \
+            luci-ssl-openssl \
+            px5g-openssl \
             luci-app-pon \
             luci-i18n-pon-zh-cn \
             luci-app-passwall \

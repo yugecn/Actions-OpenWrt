@@ -52,7 +52,14 @@ uci -q set dropbear.@dropbear[0].IdleTimeout='600'
 uci -q set dropbear.@dropbear[0].MaxAuthTries='3'
 uci -q commit dropbear
 
+# LuCI HTTPS 加固：仅监听管理 IP 192.168.1.1 (80/443)，HTTP 自动跳转 HTTPS，防 DNS 重绑定与外网误暴露
+uci -q delete uhttpd.main.listen_http
+uci -q add_list uhttpd.main.listen_http='192.168.1.1:80'
+uci -q delete uhttpd.main.listen_https
+uci -q add_list uhttpd.main.listen_https='192.168.1.1:443'
+uci -q set uhttpd.main.redirect_https='1'
 uci -q set uhttpd.main.rfc1918_filter='1'
+uci -q set uhttpd.defaults.commonname='XG-040G-MD'
 uci -q commit uhttpd
 
 uci -q set firewall.@defaults[0].drop_invalid='1'
