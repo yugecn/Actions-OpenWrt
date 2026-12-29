@@ -42,7 +42,7 @@
 ## 安全加固与默认参数
 
 - 默认管理地址保留 **`192.168.1.1/24`**，主机名 `XG-040G-MD`，中文界面、`Asia/Shanghai` 时区、国内优先 NTP。
-- SSH 仅监听 LAN，空闲 10 分钟断开，每次连接最多 3 次密码重试；LuCI 启用 `rfc1918_filter`；防火墙 WAN 入站/转发 `DROP`、禁 ping、`drop_invalid`、`synflood_protect`；`dnsmasq` 开启重绑定保护；`sysctl` 加固并保留 `rp_filter=2`（兼容 PassWall 透明代理）与 PonWrt 原生 QDMA/NPU 调优。
+- SSH 仅监听 LAN，空闲 10 分钟断开，每次连接最多 3 次密码重试；开启串口 TTY 登录密码鉴权（`ttylogin=1`）；LuCI 启用 `rfc1918_filter`；防火墙 WAN 入站/转发 `DROP`、禁 ping、关闭默认 `Allow-IPSec-ESP` / `Allow-ISAKMP`、`drop_invalid`、`synflood_protect`；`dnsmasq` 开启重绑定保护；`sysctl` 加固并保留 `rp_filter=2`（兼容 PassWall 透明代理）与 PonWrt 原生 QDMA/NPU 调优。
 
 ## 刷机与使用注意事项（固件无法代劳的事项）
 

@@ -7,6 +7,7 @@ uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 uci -q set system.@system[0].zram_size_mb='192'
 uci -q set system.@system[0].cronloglevel='9'
+uci -q set system.@system[0].ttylogin='1'
 uci -q delete system.ntp.server
 for n in ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org time.cloudflare.com time.google.com time.apple.com pool.ntp.org; do
 	uci -q add_list system.ntp.server="$n"
@@ -60,8 +61,10 @@ for z in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)\.name
 	uci -q set firewall.$z.input='DROP'
 	uci -q set firewall.$z.forward='DROP'
 done
-for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='Allow-Ping'$/\1/p"); do
-	uci -q set firewall.$r.enabled='0'
+for n in Allow-Ping Allow-IPSec-ESP Allow-ISAKMP; do
+	for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='$n'$/\1/p"); do
+		uci -q set firewall.$r.enabled='0'
+	done
 done
 uci -q commit firewall
 
