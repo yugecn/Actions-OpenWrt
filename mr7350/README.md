@@ -19,7 +19,7 @@
 | luci-app-statistics | 有 | 保留；`collectd` 及所需模块改回直接使用 OpenWrt 25.12.7 官方源，方便以后在线安装其他插件 |
 | luci-app-watchcat | 有 | 保留 |
 | luci-app-sqm | 有 | 保留，默认关闭；默认配置已改绑实际 WAN 设备（原来是不存在的 eth1；PPPoE 拨号需手动改成 `pppoe-wan`）。开 SQM 时关掉流量卸载 |
-| luci-app-adblock-fast | 有 | 去广告，无常驻进程，规则交给 dnsmasq；默认关闭，自带 anti-AD 列表（开启即用），已关掉强制 DNS 劫持；开压缩缓存，开机不等代理就绪；开机预建 755 运行目录，修复 dnsmasq 读不到规则 |
+| luci-app-adblock-fast | 有 | 去广告，无常驻进程，规则交给 dnsmasq；默认关闭，自带 anti-AD 列表（GitHub 原源优先，不通自动切 jsDelivr / `anti-ad.net`），已关掉强制 DNS 劫持；开压缩缓存与 15s/30s 超时；开机预建 755 运行目录，修复 dnsmasq 读不到规则 |
 
 ## 针对 MR7350 / IPQ60xx 硬伤的优化
 

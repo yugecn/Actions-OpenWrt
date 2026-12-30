@@ -23,7 +23,7 @@
 |---|---|
 | luci-app-advanced-reboot | 已删除：官方设备列表里没有 CR660x，这台只有一个系统分区 |
 | luci-app-passwall (yugecn fork) | 保留。基于 `sjnhnp/openwrt-passwall` 并合入官方最新修复，默认关闭“DNS 重定向”（与 adblock-fast 共存），针对 256MB 内存默认关闭“智能优选”（`failover_enable=0`，单 `sing-box` 进程省约 45MB，需用时可手动开启）。`sing-box` 只编 `utls`/`quic`/`wireguard`，经 `/usr/bin/sing-box-mem` 兜底启动。**不要在界面在线更新 sing-box** |
-| luci-app-adblock-fast | 默认关闭，`force_dns=0`；自带 anti-AD 列表，开压缩缓存，开机预建 755 运行目录 |
+| luci-app-adblock-fast | 默认关闭，`force_dns=0`；自带 anti-AD 列表（GitHub 原源优先，不通自动切 jsDelivr / `anti-ad.net`），开压缩缓存与 15s/30s 超时，开机预建 755 运行目录 |
 | luci-app-sqm | 已删除：MT7621 开 SQM 只有约 150Mbps，且与硬件流量卸载不兼容 |
 
 ## 针对 CR660x 历史问题与 256MB 内存的处理

@@ -1,0 +1,65 @@
+#!/bin/sh
+# adblock-fast 规则源三级自动切换：
+#   1) GitHub 原源 (raw.githubusercontent.com)
+#   2) jsDelivr CDN (cdn.jsdelivr.net)
+#   3) anti-AD 官方镜像 (anti-ad.net)
+# 仅在 URL 实际变化时写 UCI，减少闪存擦写；若用户把 anti-AD 改成了其他自定义地址则不干预。
+
+[ -f /etc/config/adblock-fast ] || exit 0
+if [ "$1" != "--force" ]; then
+	[ "$(uci -q get adblock-fast.config.enabled)" = "1" ] || exit 0
+fi
+
+LOCKDIR=/tmp/adblock-fast-source.lock
+mkdir "$LOCKDIR" 2>/dev/null || exit 0
+trap 'rmdir "$LOCKDIR" 2>/dev/null' EXIT INT TERM
+
+PRIMARY="https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt"
+JSDELIVR="https://cdn.jsdelivr.net/gh/privacy-protection-tools/anti-AD@master/anti-ad-domains.txt"
+MIRROR="https://anti-ad.net/domains.txt"
+
+sec=""
+for s in $(uci -q show adblock-fast | sed -n "s/^adblock-fast\.\([^.]*\)=file_url$/\1/p"); do
+	if [ "$(uci -q get "adblock-fast.$s.name")" = "anti-AD" ]; then
+		sec="$s"
+		break
+	fi
+done
+[ -n "$sec" ] || exit 0
+
+cur="$(uci -q get "adblock-fast.$sec.url")"
+case "$cur" in
+	"$PRIMARY"|"$JSDELIVR"|"$MIRROR") ;;
+	*) exit 0 ;;
+esac
+
+probe() {
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsI -o /dev/null --connect-timeout 6 --max-time 10 "$1" 2>/dev/null
+	elif command -v uclient-fetch >/dev/null 2>&1; then
+		uclient-fetch -q --spider -T 8 "$1" 2>/dev/null
+	else
+		return 1
+	fi
+}
+
+target=""
+if probe "$PRIMARY"; then
+	target="$PRIMARY"
+elif probe "$JSDELIVR"; then
+	target="$JSDELIVR"
+elif probe "$MIRROR"; then
+	target="$MIRROR"
+else
+	exit 0
+fi
+
+if [ "$target" != "$cur" ]; then
+	uci -q set "adblock-fast.$sec.url=$target"
+	uci -q commit adblock-fast
+	logger -t adblock-fast-source "switched anti-AD URL to $target"
+	# 若启用中且当前尚未生成有效拦截列表（例如之前源超时失败），立即重载拉取
+	if [ "$(uci -q get adblock-fast.config.enabled)" = "1" ] && [ ! -s /var/run/adblock-fast/dnsmasq.servers ]; then
+		/etc/init.d/adblock-fast reload >/dev/null 2>&1
+	fi
+fi

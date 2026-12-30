@@ -21,11 +21,15 @@ case "$(uci -q get network.lan.ipaddr)" in
     uci -q delete network.lan.ipaddr
     uci -q delete network.lan.netmask
     uci -q add_list network.lan.ipaddr='192.168.2.1/24'
-    uci -q commit network
     ;;
 esac
+# 清除默认 IPv6 ULA 私有前缀（fdxx::/48）：避免二级路由或无公网 IPv6 时手机拿到假 IPv6 导致国内 App 转圈，不影响真公网 IPv6
+uci -q delete network.globals.ula_prefix
+uci -q commit network
 # 内存记录：每 10 分钟一行写 /tmp/mem.log（内存盘，避免磨损闪存），方便观察内存走势
 grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
+# adblock-fast 规则源检测：每日 03:50 按 GitHub -> jsDelivr -> anti-ad.net 自动切换（仅在启用时生效）
+grep -q adblock-fast-source /etc/crontabs/root 2>/dev/null || echo '50 3 * * * /usr/sbin/adblock-fast-source' >> /etc/crontabs/root
 /etc/init.d/cron enable
 # PassWall：关闭“DNS 重定向”。开着时 PassWall 另起一个 dnsmasq（11400 端口）并把所有 53 端口查询转过去，
 # 系统 dnsmasq 被绕开，adblock-fast 的规则完全不生效；关掉后 PassWall 把分流规则写进系统 dnsmasq，两者共存。
@@ -47,7 +51,9 @@ if [ -f /etc/config/adblock-fast ]; then
   uci -q set adblock-fast.config.force_dns='0'
   # 开机先用上次的压缩缓存（存 /etc），不必等代理就绪再下载 GitHub 上的列表
   uci -q set adblock-fast.config.compressed_cache='1'
-  # 默认列表：anti-AD（只加一次，其余自带列表保持关闭）
+  uci -q set adblock-fast.config.download_connect_timeout='15'
+  uci -q set adblock-fast.config.download_timeout='30'
+  # 默认列表：anti-AD（GitHub 原源优先；不通时由 adblock-fast-source 自动切 jsDelivr / anti-ad.net）
   if ! uci -q show adblock-fast | grep -q "\.name='anti-AD'"; then
     a=$(uci -q add adblock-fast file_url)
     uci -q set adblock-fast.$a.name='anti-AD'
