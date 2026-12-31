@@ -38,8 +38,11 @@ jobs:
           CUR_PONWRT=$(grep -m1 '^  PONWRT_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
           CUR_PON_DRV=$(grep -m1 '^  PON_DRIVERS_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
           CUR_PON_US=$(grep -m1 '^  PON_USERSPACE_REV:' .github/workflows/xg040g-md.yml | awk '{print $2}')
+          CUR_G76_PKG=$(grep -m1 '^  PW_PKG_REV:' .github/workflows/g7615av5.yml | awk '{print $2}')
+          CUR_G76_LUCI=$(grep -m1 '^  PW_LUCI_REV:' .github/workflows/g7615av5.yml | awk '{print $2}')
+          CUR_ZWRT=$(grep -m1 '^  ZWRT_REV:' .github/workflows/g7615av5.yml | awk '{print $2}')
 
-          echo "Current: VER=$CUR_VER PW_PKG_REV=$CUR_PKG PW_LUCI_REV=$CUR_LUCI AIROHA_NPU_REV=$CUR_NPU"
+          echo "Current: VER=$CUR_VER PW_PKG_REV=$CUR_PKG PW_LUCI_REV=$CUR_LUCI AIROHA_NPU_REV=$CUR_NPU ZWRT_REV=$CUR_ZWRT"
 
           gh_api() {
             curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$1"
@@ -55,14 +58,14 @@ jobs:
             echo "Warning: failed to query OpenWrt releases, keeping $CUR_VER"
           fi
 
-          # 2. Check openwrt-passwall-packages HEAD (含原版 sing-box；同步 MR7350 / CR660x / XG-040G-MD)
+          # 2. Check openwrt-passwall-packages HEAD (含原版 sing-box；同步全机型)
           NEW_PKG=$(git ls-remote https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git HEAD | awk '{print $1}')
           if [ -z "$NEW_PKG" ]; then
             NEW_PKG="$CUR_PKG"
             echo "Warning: failed to query openwrt-passwall-packages, keeping $CUR_PKG"
           fi
 
-          # 3. Check yugecn/openwrt-passwall main HEAD (跳过仅文档改动；同步三台机型)
+          # 3. Check yugecn/openwrt-passwall main HEAD (跳过仅文档改动；同步全机型)
           NEW_LUCI=$(git ls-remote https://github.com/yugecn/openwrt-passwall.git refs/heads/main | awk '{print $1}')
           if [ -z "$NEW_LUCI" ]; then
             NEW_LUCI="$CUR_LUCI"
@@ -70,7 +73,7 @@ jobs:
           fi
 
           LUCI_CHANGED=0
-          if [ "$NEW_LUCI" != "$CUR_LUCI" ] || [ "$NEW_LUCI" != "$CUR_XG_LUCI" ]; then
+          if [ "$NEW_LUCI" != "$CUR_LUCI" ] || [ "$NEW_LUCI" != "$CUR_XG_LUCI" ] || [ "$NEW_LUCI" != "$CUR_G76_LUCI" ]; then
             if [ "$NEW_LUCI" != "$CUR_LUCI" ]; then
               CODE_FILES=$(gh_api \
                 "https://api.github.com/repos/yugecn/openwrt-passwall/compare/${CUR_LUCI}...${NEW_LUCI}" \
@@ -82,7 +85,7 @@ jobs:
                 NEW_LUCI="$CUR_LUCI"
               fi
             fi
-            [ "$NEW_LUCI" != "$CUR_XG_LUCI" ] && LUCI_CHANGED=1
+            { [ "$NEW_LUCI" != "$CUR_XG_LUCI" ] || [ "$NEW_LUCI" != "$CUR_G76_LUCI" ]; } && LUCI_CHANGED=1
           fi
 
           # 4. Check Enceka/luci-app-airoha-npu HEAD (XG-040G-MD)
@@ -92,16 +95,17 @@ jobs:
             echo "Warning: failed to query Enceka/luci-app-airoha-npu, keeping $CUR_NPU"
           fi
 
-          # 5. Informational check for pbs05/ponwrt, openwrt-pon-drivers & openwrt-pon-userspace (不自动改 SHA，避免本地补丁与 Rust 固定冲突)
+          # 5. Informational check for pbs05/ponwrt, openwrt-pon-drivers, openwrt-pon-userspace & fxfall/ZWRT (不自动改 SHA，避免上游变动破坏适配)
           NEW_PONWRT=$(git ls-remote https://github.com/pbs05/ponwrt.git HEAD | awk '{print $1}' || true)
           NEW_PON_DRV=$(git ls-remote https://github.com/pbs05/openwrt-pon-drivers.git HEAD | awk '{print $1}' || true)
           NEW_PON_US=$(git ls-remote https://github.com/pbs05/openwrt-pon-userspace.git HEAD | awk '{print $1}' || true)
+          NEW_ZWRT=$(git ls-remote https://github.com/fxfall/ZWRT.git HEAD | awk '{print $1}' || true)
 
           VER_CHANGED=0
           PKG_CHANGED=0
           NPU_CHANGED=0
           [ "$NEW_VER" != "$CUR_VER" ] && VER_CHANGED=1
-          { [ "$NEW_PKG" != "$CUR_PKG" ] || [ "$NEW_PKG" != "$CUR_XG_PKG" ]; } && PKG_CHANGED=1
+          { [ "$NEW_PKG" != "$CUR_PKG" ] || [ "$NEW_PKG" != "$CUR_XG_PKG" ] || [ "$NEW_PKG" != "$CUR_G76_PKG" ]; } && PKG_CHANGED=1
           [ "$NEW_NPU" != "$CUR_NPU" ] && NPU_CHANGED=1
 
           echo "Latest:  VER=$NEW_VER (changed=$VER_CHANGED) PW_PKG_REV=$NEW_PKG (changed=$PKG_CHANGED) PW_LUCI_REV=$NEW_LUCI (changed=$LUCI_CHANGED) AIROHA_NPU_REV=$NEW_NPU (changed=$NPU_CHANGED)"
@@ -114,7 +118,7 @@ jobs:
           # Build PR body summary
           BODY="自动检测到以下上游更新：\n"
           BODY+="- 合入此 PR 后将**自动触发** MR7350 与 CR660x 构建（若有变动）；\n"
-          BODY+="- **XG-040G-MD** 为全源码编译（耗时较长），合入后请按需在 Actions 手动触发 \`XG-040G-MD PonWrt\`。\n\n"
+          BODY+="- **XG-040G-MD** 与 **G7615AV5** 为全源码编译，合入后请按需在 Actions 手动触发对应工作流。\n\n"
           SUMMARY_PARTS=()
 
           if [ "$VER_CHANGED" = "1" ]; then
@@ -146,7 +150,7 @@ jobs:
             BODY+="### Enceka/luci-app-airoha-npu (XG-040G-MD)\n- \`${CUR_NPU:0:8}\` → \`${NEW_NPU:0:8}\`\n${NPU_LOG}\n\n"
           fi
 
-          # Optional informational note for XG-040G-MD core repos (not auto-bumped)
+          # Optional informational note for XG-040G-MD & G7615AV5 core repos (not auto-bumped)
           PON_NOTES=""
           if [ -n "$NEW_PONWRT" ] && [ "$NEW_PONWRT" != "$CUR_PONWRT" ]; then
             PON_NOTES+="- \`pbs05/ponwrt\`: \`${CUR_PONWRT:0:8}\` → \`${NEW_PONWRT:0:8}\`（含本地 DTS / Rust 补丁，需人工核对后手动升级）\n"
@@ -157,8 +161,11 @@ jobs:
           if [ -n "$NEW_PON_US" ] && [ "$NEW_PON_US" != "$CUR_PON_US" ]; then
             PON_NOTES+="- \`pbs05/openwrt-pon-userspace\`: \`${CUR_PON_US:0:8}\` → \`${NEW_PON_US:0:8}\`（含本地 PR #21 补丁，需人工核对后手动升级）\n"
           fi
+          if [ -n "$NEW_ZWRT" ] && [ "$NEW_ZWRT" != "$CUR_ZWRT" ]; then
+            PON_NOTES+="- \`fxfall/ZWRT\` (G7615AV5): \`${CUR_ZWRT:0:8}\` → \`${NEW_ZWRT:0:8}\`（上游迭代较快，建议人工核对后再升级）\n"
+          fi
           if [ -n "$PON_NOTES" ]; then
-            BODY+="### XG-040G-MD 底包上游动态（仅提醒，未自动修改）\n${PON_NOTES}\n"
+            BODY+="### 光猫底包上游动态（仅提醒，未自动修改）\n${PON_NOTES}\n"
           fi
 
           # Join title parts
@@ -177,11 +184,13 @@ jobs:
             [ "$LUCI_CHANGED" = "1" ] && sed -i "s/^  PW_LUCI_REV: .*/  PW_LUCI_REV: ${NEW_LUCI}/" "$wf"
           done
 
-          [ "$PKG_CHANGED" = "1" ]  && sed -i "s/^  PW_PKG_REV: .*/  PW_PKG_REV: ${NEW_PKG}/" .github/workflows/xg040g-md.yml
-          [ "$LUCI_CHANGED" = "1" ] && sed -i "s/^  PW_LUCI_REV: .*/  PW_LUCI_REV: ${NEW_LUCI}/" .github/workflows/xg040g-md.yml
+          for wf in .github/workflows/xg040g-md.yml .github/workflows/g7615av5.yml; do
+            [ "$PKG_CHANGED" = "1" ]  && sed -i "s/^  PW_PKG_REV: .*/  PW_PKG_REV: ${NEW_PKG}/" "$wf"
+            [ "$LUCI_CHANGED" = "1" ] && sed -i "s/^  PW_LUCI_REV: .*/  PW_LUCI_REV: ${NEW_LUCI}/" "$wf"
+          done
           [ "$NPU_CHANGED" = "1" ]  && sed -i "s/^  AIROHA_NPU_REV: .*/  AIROHA_NPU_REV: ${NEW_NPU}/" .github/workflows/xg040g-md.yml
 
-          git add .github/workflows/mr7350.yml .github/workflows/cr660x.yml .github/workflows/xg040g-md.yml
+          git add .github/workflows/mr7350.yml .github/workflows/cr660x.yml .github/workflows/xg040g-md.yml .github/workflows/g7615av5.yml
           if git diff --cached --quiet; then
             echo "No effective file diff. Exiting."
             exit 0

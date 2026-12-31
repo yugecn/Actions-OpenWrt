@@ -1,0 +1,8 @@
+# WAN 就绪后异步检测 anti-AD 规则源（GitHub 优先 -> jsDelivr -> anti-ad.net），不阻塞接口启动
+# hotplug-call 用 . 引入本文件，不能用 exit
+if [ "$ACTION" = "ifup" ] && [ "$INTERFACE" = "wan" ]; then
+	[ "$(uci -q get adblock-fast.config.enabled)" = "1" ] && (
+		sleep 15
+		/usr/sbin/adblock-fast-source
+	) >/dev/null 2>&1 &
+fi

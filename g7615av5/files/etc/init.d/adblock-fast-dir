@@ -1,0 +1,10 @@
+#!/bin/sh /etc/rc.common
+# adblock-fast 建的运行目录默认是 700 root:root，dnsmasq 降权后进不去，重载时报
+# “cannot read /var/run/adblock-fast/dnsmasq.servers: Permission denied”，规则失效。
+# 在 dnsmasq(19) 和 adblock-fast(20) 之前先建好 755 的目录。
+START=15
+boot() {
+	mkdir -p /var/run/adblock-fast
+	chmod 755 /var/run/adblock-fast
+}
+start() { boot; }
