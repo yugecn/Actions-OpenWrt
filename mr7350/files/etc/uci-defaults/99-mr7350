@@ -6,6 +6,7 @@ uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 # zram 给到约 RAM 的一半（论坛实测 MR7350 建议 >=50%）
 uci -q set system.@system[0].zram_size_mb='192'
+uci -q set system.@system[0].zram_comp_algo='lzo-rle'
 # busybox crond 默认把每次任务启动记成 cron.err，日志里全是噪音；调到 9 只记真正的错误
 uci -q set system.@system[0].cronloglevel='9'
 # 国内 NTP 优先（MR7350 没有硬件时钟，NTP 不通时重启会回到构建时间）

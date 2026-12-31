@@ -8,6 +8,7 @@ esac
 uci -q set system.@system[0].hostname="$h"
 uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
+uci -q set system.@system[0].zram_comp_algo='lzo-rle'
 # busybox crond 默认把每次任务启动记成 cron.err，调到 9 只记真正的错误
 uci -q set system.@system[0].cronloglevel='9'
 # 国内 NTP 优先（没有硬件时钟，NTP 不通时重启会回到构建时间）

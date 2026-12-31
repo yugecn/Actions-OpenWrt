@@ -1,0 +1,6 @@
+# 跳过 br-lan 内高频发现组播（SSDP/WSD/mDNS）的连接追踪，避免占满 nf_conntrack 与 NPU 硬件流表
+# 严格限定 iifname "br-lan"，不影响 WAN / PON 侧 IPTV 组播
+iifname "br-lan" ip daddr 239.255.255.250 udp dport { 1900, 3702 } counter notrack comment "!fw4: LAN SSDP/WSDv4 multicast notrack"
+iifname "br-lan" ip6 daddr ff02::c udp dport 3702 counter notrack comment "!fw4: LAN WSDv6 multicast notrack"
+iifname "br-lan" ip daddr 224.0.0.251 udp dport 5353 counter notrack comment "!fw4: LAN mDNSv4 multicast notrack"
+iifname "br-lan" ip6 daddr ff02::fb udp dport 5353 counter notrack comment "!fw4: LAN mDNSv6 multicast notrack"

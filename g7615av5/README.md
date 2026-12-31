@@ -13,14 +13,26 @@
 - **板级硬件与加速**：`kmod-nnp`（8 核 NPU ZFP V4.0 硬件转发）、`kmod-zte-zx279201`（2.5G `RTL8226B` 伴随交换）、`kmod-leds-zx279133-sr`（16 位前面板灯）、`zte-pon-tools` + `luci-app-zte-pon`、`npu-qos` + `luci-app-zte-sqm`、`luci-app-cpufreq`、双 USB（USB 3.0 + USB 2.0）存储与 `ext4`/`vfat`/`exfat`。
 - **PassWall（`yugecn/openwrt-passwall`）**：`nftables` 透明代理（内置 `fw4_flow_bypass` 与 NPU 硬件流卸载共存）+ 原版完整 `sing-box` + `chinadns-ng` + `tcping`；默认 `dns_redirect=0`，经 `/usr/bin/sing-box-mem` 启动默认 `GOMEMLIMIT=64MiB`。
 - **`luci-app-adblock-fast`**：默认关闭，`force_dns=0` 与 PassWall 共存；压缩缓存 + `15s/30s` 超时 + 开机预建 755 目录权限；自带 `anti-AD` 三级自动回落源（GitHub 原源优先 → jsDelivr CDN → `anti-ad.net`）。
-- **`luci-app-wol` / `luci-app-watchcat` / `zram-swap`**：`watchcat` 预配两层断网自愈（10m 重启 WAN / 6h 重启设备，国内 DNS 探测）且**默认关闭开机自启**；`zram` 192MB + `/tmp/mem.log` 内存盘记录防闪存磨损。
-- **全套光猫安全加固**：
+- **`luci-app-wol` / `luci-app-watchcat` / `zram-swap`**：`watchcat` 预配两层断网自愈（10m 重启 WAN / 6h 重启设备，国内 DNS 探测）且**默认关闭开机自启**；`zram` 192MB（显式锁定更快更省 CPU 的 `lzo-rle` 压缩算法）+ `/tmp/mem.log` 内存盘记录防闪存磨损。
+- **全套光猫安全加固与连接表优化**：
   - `luci-ssl-openssl` 自签名 HTTPS，`uhttpd` 仅监听 `192.168.1.1:80/443` 且 HTTP 自动跳转 HTTPS；
   - 串口密码认证 `ttylogin=1`，SSH 仅监听 LAN（空闲 10 分钟断开，最多试 3 次）；
   - 清除默认 IPv6 ULA 私有前缀（防二级路由/无 IPv6 线路假 IPv6 转圈，保留公网 IPv6 PD）；
+  - `20-lan-multicast-notrack.nft` 跳过 `br-lan` 高频 SSDP/WSD/mDNS 发现组播连接追踪（严格限定内网，不影响 WAN/PON IPTV 组播），降低 `nf_conntrack` 与 NPU 流表噪音；
   - `fw4` WAN 入站/转发 `DROP` + `mtu_fix=1` + IPv4/IPv6 双栈禁 Ping + 关闭 `IPSec`/`ISAKMP`/`IGMP`/`MLD` + 出站封堵 SMB(`135-139,445`)/SMTP(`25`) + 预置 `iot` 隔离区与单端口 IPv6 限速模板。
 
-## 首次刷机步骤（TTL + TFTP，务必按步骤操作）
+## 首次刷机步骤
+
+### 方式一（推荐）：免拆机一键备份与直刷（借助 [`vhu231/ZWRT-G7615AV5`](https://github.com/vhu231/ZWRT-G7615AV5) 模式 `[3]`）
+
+无需拆壳焊 TTL，自带 `zteOnu.exe` V3 开原厂 Telnet 与 CRC32/SHA-256 双向校验 256MB 全分区备份，且默认模式 `[3]` 的分区布局（`16M kernel @ 0x01700000` + `217M UBI @ 0x02700000`）与本固件完全一致：
+
+1. 下载 [`vhu231/ZWRT-G7615AV5`](https://github.com/vhu231/ZWRT-G7615AV5) 工具包，**保留**它自带的阶段 1 过渡包（≤ 20 MiB 的 `transit-initramfs`，本仓库完整 `sing-box` 版 `initramfs.itb` 超过 20 MiB U-Boot 读取窗口，不可作为该脚本阶段 1 过渡包）。
+2. 将工具包 `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin` 替换为本仓库发布的 **`zwrt-zte-zx279133-zte_g7615av5-nowifi-squashfs-sysupgrade.bin`**。
+3. 拔掉光纤，电脑网线插光猫 **LAN2 / LAN3 / LAN4 千兆口**（刷机全程不要插 2.5G `lan1`），按工具包说明将网卡 MAC 改为 `000729553557` 并设静态 IP `192.168.1.100/24`。
+4. 双击运行 `一键刷机_G7615AV5.bat`，回车选择默认模式 **`[3]`**（传统两阶段直刷），等待全自动备份与刷写完成即可访问 `https://192.168.1.1`。（不建议使用实验性 BootWeb 模式 `[1]`/`[2]`。）
+
+### 方式二（备用 / 救砖）：拆机 TTL + TFTP 刷机
 
 > [!CAUTION]
 > **严禁套用 F7005MV3 的 `0x00700000` 偏移！** `G7615AV5` 前 `23 MiB`（`mtd0`..`mtd5`）均为只读原厂保护区，`kernel` 起点必须是 **`0x01700000`**。
