@@ -1,6 +1,6 @@
 # ZTE ZXHN G7615AV5 (NoWiFi) 自用固件
 
-基于 [`fxfall/ZWRT`](https://github.com/fxfall/ZWRT)（OpenWrt 25.12 底座 / Linux 7.3）构建，面向 **中国移动纯 GPON / Combo PON / XG-PON** 纯有线光猫路由场景精简与加固。
+基于 [`vhu231/ZWRT-Mod`](https://github.com/vhu231/ZWRT-Mod)（衍生自 `fxfall/ZWRT` 的 OpenWrt 25.12 底座 / Linux 7.3）构建，面向 **中国移动纯 GPON / Combo PON / XG-PON** 纯有线光猫路由场景精简与加固。
 
 ## 为什么选 `zte_g7615av5-nowifi` 变体
 

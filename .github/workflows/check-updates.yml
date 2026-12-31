@@ -95,11 +95,11 @@ jobs:
             echo "Warning: failed to query Enceka/luci-app-airoha-npu, keeping $CUR_NPU"
           fi
 
-          # 5. Informational check for pbs05/ponwrt, openwrt-pon-drivers, openwrt-pon-userspace & fxfall/ZWRT (不自动改 SHA，避免上游变动破坏适配)
+          # 5. Informational check for pbs05/ponwrt, openwrt-pon-drivers, openwrt-pon-userspace & vhu231/ZWRT-Mod (不自动改 SHA，避免上游变动破坏适配)
           NEW_PONWRT=$(git ls-remote https://github.com/pbs05/ponwrt.git HEAD | awk '{print $1}' || true)
           NEW_PON_DRV=$(git ls-remote https://github.com/pbs05/openwrt-pon-drivers.git HEAD | awk '{print $1}' || true)
           NEW_PON_US=$(git ls-remote https://github.com/pbs05/openwrt-pon-userspace.git HEAD | awk '{print $1}' || true)
-          NEW_ZWRT=$(git ls-remote https://github.com/fxfall/ZWRT.git HEAD | awk '{print $1}' || true)
+          NEW_ZWRT=$(git ls-remote https://github.com/vhu231/ZWRT-Mod.git refs/heads/master | awk '{print $1}' || true)
 
           VER_CHANGED=0
           PKG_CHANGED=0
@@ -162,7 +162,7 @@ jobs:
             PON_NOTES+="- \`pbs05/openwrt-pon-userspace\`: \`${CUR_PON_US:0:8}\` → \`${NEW_PON_US:0:8}\`（含本地 PR #21 补丁，需人工核对后手动升级）\n"
           fi
           if [ -n "$NEW_ZWRT" ] && [ "$NEW_ZWRT" != "$CUR_ZWRT" ]; then
-            PON_NOTES+="- \`fxfall/ZWRT\` (G7615AV5): \`${CUR_ZWRT:0:8}\` → \`${NEW_ZWRT:0:8}\`（上游迭代较快，建议人工核对后再升级）\n"
+            PON_NOTES+="- \`vhu231/ZWRT-Mod\` (G7615AV5): \`${CUR_ZWRT:0:8}\` → \`${NEW_ZWRT:0:8}\`（上游迭代较快，建议人工核对后再升级）\n"
           fi
           if [ -n "$PON_NOTES" ]; then
             BODY+="### 光猫底包上游动态（仅提醒，未自动修改）\n${PON_NOTES}\n"

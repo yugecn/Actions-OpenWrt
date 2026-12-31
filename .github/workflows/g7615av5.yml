@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
       zwrt_rev:
-        description: '可选：覆盖 fxfall/ZWRT 的 commit SHA'
+        description: '可选：覆盖 vhu231/ZWRT-Mod 的 commit SHA'
         type: string
         default: ''
       pw_pkg_rev:
@@ -29,7 +29,7 @@ permissions:
 
 env:
   TARGET_NAME: zte_g7615av5-nowifi
-  ZWRT_REV: c30d78536dc16669bb247e85bb5248e023d63c21
+  ZWRT_REV: ab38129a80553154f397cfdee306aff3be7fa8cb
   PW_PKG_REV: 05575eaa1589ca4afc3e0cff49c71b3056c64a2d
   PW_LUCI_REV: 63b5bb318cae649c7e7035d25457a1c2befef889
 
@@ -62,12 +62,12 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
 
-      - name: 拉取 fxfall/ZWRT 源码
+      - name: 拉取 vhu231/ZWRT-Mod 源码
         env:
           ZWRT: ${{ inputs.zwrt_rev || env.ZWRT_REV }}
         run: |
-          echo "zwrt commit: $ZWRT"
-          git clone --filter=blob:none --no-checkout https://github.com/fxfall/ZWRT.git zwrt
+          echo "zwrt-mod commit: $ZWRT"
+          git clone --filter=blob:none --no-checkout https://github.com/vhu231/ZWRT-Mod.git zwrt
           git -C zwrt checkout "$ZWRT"
 
       # 拆分缓存：dl、.ccache、go-build 独立保存

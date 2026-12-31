@@ -1,6 +1,6 @@
-## ZTE ZXHN G7615AV5 (NoWiFi) — 基于 `fxfall/ZWRT`（OpenWrt 25.12 底座）
+## ZTE ZXHN G7615AV5 (NoWiFi) — 基于 `vhu231/ZWRT-Mod`（OpenWrt 25.12 底座）
 
-- **底包**：`fxfall/ZWRT`（OpenWrt 25.12 / Linux 7.3，含中兴 `ZX279133` 8 核 NPU 硬件转发、BTTL SEC 硬件加密、Combo 双光头驱动与 `luci-app-zte-pon`）
+- **底包**：`vhu231/ZWRT-Mod`（衍生自 `fxfall/ZWRT` 的 OpenWrt 25.12 / Linux 7.3，含中兴 `ZX279133` 8 核 NPU 硬件转发、BTTL SEC 硬件加密、Combo 双光头驱动与 `luci-app-zte-pon`）
 - **目标 Profile**：`zte_g7615av5-nowifi`（硬件级关闭 PCIe / MT7916 / WOE，回收 32 MiB 内存至 ~480 MiB 可用、降 3~4W 功耗、规避无线硬件卸载问题；保留 **Combo PON 真双光芯片 `GN28L95 + GN25L95`，原生支持纯 GPON / XG-PON / 10G-EPON**、1×2.5G `RTL8226B` + 3×1G、双 USB 与 16 位前面板灯）
 - **贴近原版 OpenWrt 精简**：仅保留 `luci-theme-bootstrap` 主题（已移除 `luci-theme-design`、`zte-fttrd`、`luci-app-zte-fttr` 与无线/ZMesh 冗余包）
 - **预装插件**：PassWall（`yugecn/openwrt-passwall` `r419` 含 `fw4_flow_bypass`，搭配原版完整 `sing-box 1.14.12`）、`luci-app-adblock-fast`（默认关闭，自带 `anti-AD` 三级自动回落：GitHub 原源优先 → jsDelivr → `anti-ad.net`）、`luci-app-zte-pon`、`luci-app-zte-sqm`、`luci-app-cpufreq`、`luci-app-wol`、`luci-app-watchcat`（默认禁用自启）、`zram-swap`
