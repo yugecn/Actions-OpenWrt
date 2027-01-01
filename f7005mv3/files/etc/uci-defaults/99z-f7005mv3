@@ -1,0 +1,175 @@
+#!/bin/sh
+# 命名 99z- 确保在 ZWRT 自带 95_zte-uhttpd-ucode / 99-zx279133-* 之后执行。
+uci -q set luci.main.lang='zh_cn'
+uci -q set luci.main.mediaurlbase='/luci-static/bootstrap'
+uci -q commit luci
+
+uci -q set system.@system[0].hostname='F7005MV3'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q set system.@system[0].timezone='CST-8'
+uci -q set system.@system[0].zram_size_mb='192'
+uci -q set system.@system[0].zram_comp_algo='lzo-rle'
+uci -q set system.@system[0].cronloglevel='9'
+uci -q set system.@system[0].ttylogin='1'
+uci -q delete system.ntp.server
+for n in ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org time.cloudflare.com time.google.com time.apple.com pool.ntp.org; do
+	uci -q add_list system.ntp.server="$n"
+done
+uci -q commit system
+
+# 清除默认 IPv6 ULA 私有前缀（fdxx::/48）：避免二级路由或无公网 IPv6 时手机拿到假 IPv6 导致国内 App 转圈，不影响真公网 IPv6 (PD)
+uci -q delete network.globals.ula_prefix
+uci -q commit network
+
+# 内存记录：每 10 分钟一行写 /tmp/mem.log（内存盘，避免持续写 NAND 闪存）
+grep -q memlog /etc/crontabs/root 2>/dev/null || echo '*/10 * * * * /usr/sbin/memlog' >> /etc/crontabs/root
+# adblock-fast 规则源检测：每日 03:50 按 GitHub -> jsDelivr -> anti-ad.net 自动切换（仅在启用时生效）
+grep -q adblock-fast-source /etc/crontabs/root 2>/dev/null || echo '50 3 * * * /usr/sbin/adblock-fast-source' >> /etc/crontabs/root
+/etc/init.d/cron enable
+
+# PassWall：默认关闭 DNS 重定向以与 adblock-fast 共存，并经 sing-box-mem 启动（支持 GOMEMLIMIT）
+[ -s /etc/config/passwall ] || { [ -f /usr/share/passwall/0_default_config ] && cp -f /usr/share/passwall/0_default_config /etc/config/passwall; }
+if [ -s /etc/config/passwall ]; then
+	uci -q set passwall.@global[0].dns_redirect='0'
+	[ -x /usr/bin/sing-box-mem ] && uci -q set passwall.@global_app[0].sing_box_file='/usr/bin/sing-box-mem'
+	uci -q commit passwall
+fi
+
+# adblock-fast：默认关闭；关掉强制 DNS 劫持以与 PassWall 共存；开压缩缓存 + 15s/30s 超时；GitHub 原源优先，不通自动回落 jsDelivr / anti-ad.net
+if [ -f /etc/config/adblock-fast ]; then
+	uci -q set adblock-fast.config.enabled='0'
+	uci -q set adblock-fast.config.force_dns='0'
+	uci -q set adblock-fast.config.compressed_cache='1'
+	uci -q set adblock-fast.config.download_connect_timeout='15'
+	uci -q set adblock-fast.config.download_timeout='30'
+	if ! uci -q show adblock-fast | grep -q "\.name='anti-AD'"; then
+		a=$(uci -q add adblock-fast file_url)
+		uci -q set adblock-fast.$a.name='anti-AD'
+		uci -q set adblock-fast.$a.url='https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt'
+		uci -q set adblock-fast.$a.action='block'
+		uci -q set adblock-fast.$a.enabled='1'
+	fi
+	uci -q commit adblock-fast
+	/etc/init.d/adblock-fast disable 2>/dev/null
+fi
+/etc/init.d/adblock-fast-dir enable 2>/dev/null
+
+# ---- 网络安全加固（保留 F7005MV3 默认 192.168.1.1/24 与 ZWRT 原生 NPU/NNP 设置） ----
+uci -q set dropbear.@dropbear[0].Interface='lan'
+uci -q set dropbear.@dropbear[0].GatewayPorts='off'
+uci -q set dropbear.@dropbear[0].IdleTimeout='600'
+uci -q set dropbear.@dropbear[0].MaxAuthTries='3'
+uci -q commit dropbear
+
+# LuCI HTTPS 加固：仅监听管理 IP 192.168.1.1 (80/443)，HTTP 自动跳转 HTTPS，防 DNS 重绑定与外网误暴露
+uci -q delete uhttpd.main.listen_http
+uci -q add_list uhttpd.main.listen_http='192.168.1.1:80'
+uci -q delete uhttpd.main.listen_https
+uci -q add_list uhttpd.main.listen_https='192.168.1.1:443'
+uci -q set uhttpd.main.redirect_https='1'
+uci -q set uhttpd.main.rfc1918_filter='1'
+uci -q set uhttpd.defaults.commonname='F7005MV3'
+uci -q commit uhttpd
+
+uci -q set firewall.@defaults[0].drop_invalid='1'
+uci -q set firewall.@defaults[0].synflood_protect='1'
+for z in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)\.name='wan'$/\1/p"); do
+	uci -q set firewall.$z.input='DROP'
+	uci -q set firewall.$z.forward='DROP'
+	uci -q set firewall.$z.mtu_fix='1'
+done
+# 关闭非必需默认外网入站规则（IPv4 Ping、IPSec/ISAKMP、组播 IGMP/MLD；若接 IPTV 组播可按需重开 IGMP/MLD）
+for n in Allow-Ping Allow-IPSec-ESP Allow-ISAKMP Allow-IGMP Allow-MLD; do
+	for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='$n'$/\1/p"); do
+		uci -q set firewall.$r.enabled='0'
+	done
+done
+# 收紧 ICMPv6：去掉 echo-request 实现 IPv4+IPv6 双栈禁 Ping，保留 ND/RA/PMTUD 等必选类型
+for n in Allow-ICMPv6-Input Allow-ICMPv6-Forward; do
+	for r in $(uci -q show firewall | sed -n "s/^firewall\.\(@rule\[[0-9]*\]\)\.name='$n'$/\1/p"); do
+		uci -q del_list firewall.$r.icmp_type='echo-request'
+	done
+done
+# 出站封堵 SMB/NetBIOS (135-139, 445)，防 Windows/NAS 凭据与共享泄露到公网/运营商内网
+uci -q delete firewall.drop_smb_egress
+uci -q set firewall.drop_smb_egress='rule'
+uci -q set firewall.drop_smb_egress.name='Drop-LAN-SMB-Egress'
+uci -q set firewall.drop_smb_egress.src='lan'
+uci -q set firewall.drop_smb_egress.dest='wan'
+uci -q add_list firewall.drop_smb_egress.proto='tcp'
+uci -q add_list firewall.drop_smb_egress.proto='udp'
+uci -q set firewall.drop_smb_egress.dest_port='135-139 445'
+uci -q set firewall.drop_smb_egress.target='DROP'
+# 出站封堵明文 SMTP 25 端口（防木马发垃圾邮件致宽带风控；正常邮箱客户端走 465/587 不受影响）
+uci -q delete firewall.drop_smtp25_egress
+uci -q set firewall.drop_smtp25_egress='rule'
+uci -q set firewall.drop_smtp25_egress.name='Drop-LAN-SMTP-25'
+uci -q set firewall.drop_smtp25_egress.src='lan'
+uci -q set firewall.drop_smtp25_egress.dest='wan'
+uci -q add_list firewall.drop_smtp25_egress.proto='tcp'
+uci -q set firewall.drop_smtp25_egress.dest_port='25'
+uci -q set firewall.drop_smtp25_egress.target='DROP'
+# 预置 IoT / 访客隔离区域（未绑定网络接口前零影响；后续新建 iot 接口挂入本区域即自动隔离）
+uci -q delete firewall.zone_iot
+uci -q set firewall.zone_iot='zone'
+uci -q set firewall.zone_iot.name='iot'
+uci -q add_list firewall.zone_iot.network='iot'
+uci -q set firewall.zone_iot.input='REJECT'
+uci -q set firewall.zone_iot.output='ACCEPT'
+uci -q set firewall.zone_iot.forward='REJECT'
+uci -q delete firewall.fwd_iot_wan
+uci -q set firewall.fwd_iot_wan='forwarding'
+uci -q set firewall.fwd_iot_wan.src='iot'
+uci -q set firewall.fwd_iot_wan.dest='wan'
+uci -q delete firewall.allow_iot_dhcp
+uci -q set firewall.allow_iot_dhcp='rule'
+uci -q set firewall.allow_iot_dhcp.name='Allow-IoT-DHCP'
+uci -q set firewall.allow_iot_dhcp.src='iot'
+uci -q add_list firewall.allow_iot_dhcp.proto='udp'
+uci -q set firewall.allow_iot_dhcp.dest_port='67'
+uci -q set firewall.allow_iot_dhcp.target='ACCEPT'
+uci -q delete firewall.allow_iot_dns
+uci -q set firewall.allow_iot_dns='rule'
+uci -q set firewall.allow_iot_dns.name='Allow-IoT-DNS'
+uci -q set firewall.allow_iot_dns.src='iot'
+uci -q add_list firewall.allow_iot_dns.proto='tcp'
+uci -q add_list firewall.allow_iot_dns.proto='udp'
+uci -q set firewall.allow_iot_dns.dest_port='53'
+uci -q set firewall.allow_iot_dns.target='ACCEPT'
+uci -q delete firewall.drop_iot_mgmt
+uci -q set firewall.drop_iot_mgmt='rule'
+uci -q set firewall.drop_iot_mgmt.name='Drop-IoT-Router-Mgmt'
+uci -q set firewall.drop_iot_mgmt.src='iot'
+uci -q add_list firewall.drop_iot_mgmt.proto='tcp'
+uci -q set firewall.drop_iot_mgmt.dest_port='22 80 443'
+uci -q set firewall.drop_iot_mgmt.target='DROP'
+uci -q delete firewall.drop_iot_dns_bypass
+uci -q set firewall.drop_iot_dns_bypass='rule'
+uci -q set firewall.drop_iot_dns_bypass.name='Drop-IoT-DNS-Bypass'
+uci -q set firewall.drop_iot_dns_bypass.src='iot'
+uci -q set firewall.drop_iot_dns_bypass.dest='wan'
+uci -q add_list firewall.drop_iot_dns_bypass.proto='tcp'
+uci -q add_list firewall.drop_iot_dns_bypass.proto='udp'
+uci -q set firewall.drop_iot_dns_bypass.dest_port='53 853'
+uci -q set firewall.drop_iot_dns_bypass.target='DROP'
+# 预置单端口 IPv6 入站限速模板（默认禁用；需要暴露 NAS 单端口时改后缀、端口并勾选启用）
+uci -q delete firewall.tpl_ipv6_singleport
+uci -q set firewall.tpl_ipv6_singleport='rule'
+uci -q set firewall.tpl_ipv6_singleport.name='Template-IPv6-SinglePort-RateLimit'
+uci -q set firewall.tpl_ipv6_singleport.src='wan'
+uci -q set firewall.tpl_ipv6_singleport.dest='lan'
+uci -q set firewall.tpl_ipv6_singleport.family='ipv6'
+uci -q add_list firewall.tpl_ipv6_singleport.proto='tcp'
+uci -q set firewall.tpl_ipv6_singleport.dest_ip='::1234/::ffff:ffff:ffff:ffff'
+uci -q set firewall.tpl_ipv6_singleport.dest_port='8443'
+uci -q set firewall.tpl_ipv6_singleport.limit='30/minute'
+uci -q set firewall.tpl_ipv6_singleport.limit_burst='10'
+uci -q set firewall.tpl_ipv6_singleport.target='ACCEPT'
+uci -q set firewall.tpl_ipv6_singleport.enabled='0'
+uci -q commit firewall
+
+uci -q set dhcp.@dnsmasq[0].rebind_protection='1'
+uci -q set dhcp.@dnsmasq[0].boguspriv='1'
+uci -q set dhcp.@dnsmasq[0].domainneeded='1'
+uci -q commit dhcp
+exit 0
